@@ -207,14 +207,14 @@ class MainActivity : ComponentActivity() {
                                                     scope.launch {
                                                         try {
                                                             val first = withContext(Dispatchers.IO) {
-                                                                JarvisApi.send(BACKEND_URL, token, updated, memories)
+                                                                JarvisApi.send(BACKEND_URL, token, updated, memoryStore.load())
                                                             }
                                                             val answer = if (first.toolCalls.isNotEmpty()) {
                                                                 val results = first.toolCalls.map { call ->
                                                                     AgentToolResult(call.name, executeAgentTool(call.name, call.arguments))
                                                                 }
                                                                 withContext(Dispatchers.IO) {
-                                                                    JarvisApi.send(BACKEND_URL, token, updated, memories, results).reply
+                                                                    JarvisApi.send(BACKEND_URL, token, updated, memoryStore.load(), results).reply
                                                                 }
                                                             } else first.reply
                                                             messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
@@ -377,6 +377,23 @@ class MainActivity : ComponentActivity() {
                     if (query.isBlank()) return "Не указан запрос для YouTube."
                     openYouTubeSearch(query)
                     "Открыл поиск YouTube по запросу: $query."
+                }
+                "remember_fact" -> {
+                    val label = args.optString("label").trim().take(80)
+                    val value = args.optString("value").trim().take(300)
+                    if (label.isBlank() || value.isBlank()) return "Не хватает названия или значения факта."
+                    val existing = memoryStore.load().filterNot { it.label.equals(label, true) }
+                    memoryStore.save((existing + MemoryEntry(java.util.UUID.randomUUID().toString(), label, value)).takeLast(50))
+                    "Сохранил в долговременную память: $label — $value."
+                }
+                "forget_fact" -> {
+                    val label = args.optString("label").trim().take(80)
+                    if (label.isBlank()) return "Не указано название записи."
+                    val existing = memoryStore.load()
+                    val updated = existing.filterNot { it.label.equals(label, true) }
+                    memoryStore.save(updated)
+                    if (updated.size == existing.size) "Не нашёл запись «$label» в памяти."
+                    else "Удалил запись «$label» из долговременной памяти."
                 }
                 else -> "Действие отклонено: неизвестный инструмент."
             }
