@@ -76,7 +76,10 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         if (granted) searchContacts(pendingContactQuery)
         else contactStatus = "Нет разрешения на чтение контактов"
-    }\n    private var pendingContactQuery = ""\n\n    override fun onCreate(savedInstanceState: Bundle?) {
+    }
+    private var pendingContactQuery = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tokenStore = SecureTokenStore(this)
         historyStore = SecureChatHistoryStore(this)
