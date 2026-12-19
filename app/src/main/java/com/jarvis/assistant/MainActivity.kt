@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
     private var recognizedText by mutableStateOf("")
     private var statusText by mutableStateOf("Система готова")
     private var pendingVoiceStart = false
+    private var pendingAssistantVoiceSubmit = false
     private lateinit var tokenStore: SecureTokenStore
     private lateinit var historyStore: SecureChatHistoryStore
     private lateinit var memoryStore: SecureMemoryStore
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
             pendingVoiceStart = false
             launchSpeechRecognition()
         } else if (!granted) {
+            pendingAssistantVoiceSubmit = false
             statusText = "Для голосового ввода нужен доступ к микрофону"
         }
     }
@@ -139,10 +141,56 @@ class MainActivity : ComponentActivity() {
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
                 val scope = rememberCoroutineScope()
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val submitMessage: (String) -> Unit = { raw ->
+                    val text = raw.trim()
+                    if (text.isNotBlank() && !busy) {
+                        draft = ""
+                        val userMessage = ChatMessage("user", text)
+                        val updated = (messages + userMessage).takeLast(20)
+                        messages = updated
+                        historyStore.save(updated)
+                        if (token.isBlank()) {
+                            val warning = "Подключение JARVIS не настроено. Нужен клиентский токен сервера; он хранится только в защищённом хранилище телефона."
+                            messages = (updated + ChatMessage("assistant", warning)).takeLast(20)
+                            historyStore.save(messages)
+                        } else {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val first = withContext(Dispatchers.IO) {
+                                        JarvisApi.send(BACKEND_URL, token, updated, memoryStore.load())
+                                    }
+                                    val answer = if (first.toolCalls.isNotEmpty()) {
+                                        val results = first.toolCalls.map { call ->
+                                            AgentToolResult(call.name, executeAgentTool(call.name, call.arguments))
+                                        }
+                                        withContext(Dispatchers.IO) {
+                                            JarvisApi.send(BACKEND_URL, token, updated, memoryStore.load(), results).reply
+                                        }
+                                    } else first.reply
+                                    messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
+                                    historyStore.save(messages)
+                                    if (voiceReplies) speakAnswer(answer)
+                                } catch (e: Exception) {
+                                    val error = e.message ?: "Не удалось связаться с сервером"
+                                    messages = (updated + ChatMessage("assistant", "Ошибка: $error")).takeLast(20)
+                                    historyStore.save(messages)
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    }
+                }
                 LaunchedEffect(recognizedText) {
-                    if (recognizedText.isNotBlank()) {
-                        draft = recognizedText
+                    val spoken = recognizedText.trim()
+                    if (spoken.isNotBlank()) {
                         recognizedText = ""
+                        draft = spoken
+                        if (pendingAssistantVoiceSubmit) {
+                            pendingAssistantVoiceSubmit = false
+                            submitMessage(spoken)
+                        }
                     }
                 }
 
@@ -203,47 +251,7 @@ class MainActivity : ComponentActivity() {
                                         shape = MaterialTheme.shapes.extraLarge
                                     )
                                     FilledIconButton(
-                                        onClick = {
-                                            val text = draft.trim()
-                                            if (text.isNotBlank() && !busy) {
-                                                draft = ""
-                                                val userMessage = ChatMessage("user", text)
-                                                val updated = (messages + userMessage).takeLast(20)
-                                                messages = updated
-                                                historyStore.save(updated)
-                                                if (token.isBlank()) {
-                                                    val warning = "Подключение JARVIS не настроено. Нужен клиентский токен сервера; он хранится только в защищённом хранилище телефона."
-                                                    messages = (updated + ChatMessage("assistant", warning)).takeLast(20)
-                                                    historyStore.save(messages)
-                                                } else {
-                                                    busy = true
-                                                    scope.launch {
-                                                        try {
-                                                            val first = withContext(Dispatchers.IO) {
-                                                                JarvisApi.send(BACKEND_URL, token, updated, memoryStore.load())
-                                                            }
-                                                            val answer = if (first.toolCalls.isNotEmpty()) {
-                                                                val results = first.toolCalls.map { call ->
-                                                                    AgentToolResult(call.name, executeAgentTool(call.name, call.arguments))
-                                                                }
-                                                                withContext(Dispatchers.IO) {
-                                                                    JarvisApi.send(BACKEND_URL, token, updated, memoryStore.load(), results).reply
-                                                                }
-                                                            } else first.reply
-                                                            messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
-                                                            historyStore.save(messages)
-                                                            if (voiceReplies) speakAnswer(answer)
-                                                        } catch (e: Exception) {
-                                                            val error = e.message ?: "Не удалось связаться с сервером"
-                                                            messages = (updated + ChatMessage("assistant", "Ошибка: $error")).takeLast(20)
-                                                            historyStore.save(messages)
-                                                        } finally {
-                                                            busy = false
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        },
+                                        onClick = { submitMessage(draft) },
                                         enabled = draft.isNotBlank() && !busy
                                     ) {
                                         if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -330,7 +338,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (intent?.getBooleanExtra(EXTRA_START_VOICE_INPUT, false) == true) {
-            window.decorView.post { requestVoiceInput() }
+            window.decorView.post { requestVoiceInput(fromAssistant = true) }
         }
     }
 
@@ -611,8 +619,10 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun requestVoiceInput() {
+    private fun requestVoiceInput(fromAssistant: Boolean = false) {
+        if (fromAssistant) pendingAssistantVoiceSubmit = true
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            pendingAssistantVoiceSubmit = false
             statusText = "На устройстве нет доступного сервиса распознавания речи"
             return
         }
@@ -636,6 +646,7 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQUEST_SPEECH)
         } catch (_: Exception) {
+            pendingAssistantVoiceSubmit = false
             statusText = "Не удалось запустить распознавание речи"
         }
     }
@@ -646,7 +657,10 @@ class MainActivity : ComponentActivity() {
         if (requestCode == REQUEST_SPEECH && resultCode == RESULT_OK) {
             val matches = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             recognizedText = matches?.firstOrNull().orEmpty()
-            statusText = if (recognizedText.isBlank()) "Речь не распознана" else "Команда распознана"
+            statusText = if (recognizedText.isBlank()) "Речь не распознана" else "Речь распознана"
+            if (recognizedText.isBlank()) pendingAssistantVoiceSubmit = false
+        } else if (requestCode == REQUEST_SPEECH) {
+            pendingAssistantVoiceSubmit = false
         }
     }
 
