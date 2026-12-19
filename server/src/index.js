@@ -6,9 +6,9 @@ import { timingSafeEqual } from "node:crypto";
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
-const apiKey = process.env.OPENAI_API_KEY;
+const apiKey = process.env.GROQ_API_KEY;
 const clientToken = process.env.JARVIS_CLIENT_TOKEN;
-const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
 
 app.disable("x-powered-by");
 app.use(helmet());
@@ -59,28 +59,39 @@ app.post("/v1/chat", limiter, async (req, res) => {
   }
 
   try {
-    const client = new OpenAI({ apiKey, timeout: 30000, maxRetries: 1 });
-    const response = await client.responses.create({
+    // Groq provides an OpenAI-compatible Chat Completions endpoint.
+    const client = new OpenAI({
+      apiKey,
+      baseURL: "https://api.groq.com/openai/v1",
+      timeout: 30000,
+      maxRetries: 1
+    });
+    const completion = await client.chat.completions.create({
       model,
-      instructions: "Ты — JARVIS, полезный русскоязычный личный ИИ-ассистент. Отвечай ясно, доброжелательно и по делу. Не утверждай, что выполнил действия на телефоне, если они фактически не были выполнены.",
-      input: safeMessages
+      messages: [
+        {
+          role: "system",
+          content: "Ты — JARVIS, полезный русскоязычный личный ИИ-ассистент. Отвечай ясно, доброжелательно и по делу. Не утверждай, что выполнил действия на телефоне, если они фактически не были выполнены."
+        },
+        ...safeMessages
+      ]
     });
 
-    const answer = response.output_text?.trim();
-    if (!answer) {
+    const answer = completion.choices?.[0]?.message?.content?.trim();
+    if (!answer || typeof answer !== "string") {
       return res.status(502).json({ error: "ИИ вернул пустой ответ. Попробуйте ещё раз." });
     }
     return res.json({ reply: answer, model });
   } catch (error) {
     const status = error?.status === 429 ? 429 : 502;
-    console.error("OpenAI request failed:", {
+    console.error("Groq request failed:", {
       status: error?.status,
       code: error?.code,
       request_id: error?.request_id
     });
     return res.status(status).json({
       error: status === 429
-        ? "Лимит запросов OpenAI временно исчерпан."
+        ? "Бесплатный лимит Groq временно исчерпан. Попробуйте позже."
         : "Не удалось получить ответ от ИИ. Проверьте настройки сервера и попробуйте позже."
     });
   }
@@ -95,5 +106,5 @@ app.use((error, _req, res, _next) => {
 });
 
 app.listen(port, "0.0.0.0", () => {
-  console.log(`JARVIS backend listening on port ${port}; model=${model}`);
+  console.log(`JARVIS backend listening on port ${port}; provider=Groq; model=${model}`);
 });
