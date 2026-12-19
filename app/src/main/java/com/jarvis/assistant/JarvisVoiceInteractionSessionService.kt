@@ -18,7 +18,9 @@ private class JarvisVoiceInteractionSession(context: Context) :
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            action = MainActivity.ACTION_ASSISTANT_LAUNCH
+            putExtra(MainActivity.EXTRA_START_VOICE_INPUT, true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         startAssistantActivity(launchIntent)
     }
