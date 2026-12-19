@@ -71,7 +71,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val contactsPermission = registerForActivityResult(\n        ActivityResultContracts.RequestPermission()\n    ) { granted ->\n        if (granted) searchContacts(pendingContactQuery)\n        else contactStatus = "Нет разрешения на чтение контактов"\n    }\n    private var pendingContactQuery = ""\n\n    override fun onCreate(savedInstanceState: Bundle?) {
+    private val contactsPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) searchContacts(pendingContactQuery)
+        else contactStatus = "Нет разрешения на чтение контактов"
+    }\n    private var pendingContactQuery = ""\n\n    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tokenStore = SecureTokenStore(this)
         historyStore = SecureChatHistoryStore(this)
