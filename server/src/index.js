@@ -58,6 +58,18 @@ app.post("/v1/chat", limiter, async (req, res) => {
     return res.status(400).json({ error: "Последнее сообщение должно быть от пользователя." });
   }
 
+  const suppliedMemories = req.body?.memories ?? [];
+  if (!Array.isArray(suppliedMemories) || suppliedMemories.length > 50) {
+    return res.status(400).json({ error: "Некорректный список сохранённой памяти." });
+  }
+  const safeMemories = [];
+  for (const item of suppliedMemories) {
+    if (!item || typeof item.label !== "string" || typeof item.value !== "string" || !item.label.trim() || !item.value.trim() || item.label.length > 80 || item.value.length > 300) {
+      return res.status(400).json({ error: "Некорректная запись памяти." });
+    }
+    safeMemories.push({ label: item.label.trim(), value: item.value.trim() });
+  }
+
   try {
     // Groq provides an OpenAI-compatible Chat Completions endpoint.
     const client = new OpenAI({
@@ -71,7 +83,13 @@ app.post("/v1/chat", limiter, async (req, res) => {
       messages: [
         {
           role: "system",
-          content: "Ты — JARVIS, полезный русскоязычный личный ИИ-ассистент. Отвечай ясно, доброжелательно и по делу. Не утверждай, что выполнил действия на телефоне, если они фактически не были выполнены."
+          content: [
+            "Ты — JARVIS, полезный русскоязычный личный ИИ-ассистент. Отвечай ясно, доброжелательно и по делу. Не утверждай, что выполнил действия на телефоне, если они фактически не были выполнены.",
+            safeMemories.length
+              ? "Сохранённые пользователем факты и связи (используй как справочный контекст; не додумывай отсутствующие сведения):\\n" +
+                safeMemories.map((item) => "- " + item.label + ": " + item.value).join("\\n")
+              : ""
+          ].filter(Boolean).join("\\n\\n")
         },
         ...safeMessages
       ]
