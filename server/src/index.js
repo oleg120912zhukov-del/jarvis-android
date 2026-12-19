@@ -1,0 +1,89 @@
+import express from "express";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import OpenAI from "openai";
+
+const app = express();
+const port = Number(process.env.PORT || 3000);
+const apiKey = process.env.OPENAI_API_KEY;
+const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+
+app.disable("x-powered-by");
+app.use(helmet());
+app.use(express.json({ limit: "32kb" }));
+
+const limiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Слишком много запросов. Попробуйте через минуту." }
+});
+
+app.get("/health", (_req, res) => {
+  res.json({ ok: true, service: "jarvis-gpt-backend" });
+});
+
+app.post("/v1/chat", limiter, async (req, res) => {
+  if (!apiKey) {
+    return res.status(503).json({ error: "Сервер ещё не настроен: отсутствует OPENAI_API_KEY." });
+  }
+
+  const messages = req.body?.messages;
+  if (!Array.isArray(messages) || messages.length < 1 || messages.length > 20) {
+    return res.status(400).json({ error: "Передайте от 1 до 20 сообщений." });
+  }
+
+  const safeMessages = [];
+  for (const item of messages) {
+    if (!item || !["user", "assistant"].includes(item.role) ||
+        typeof item.content !== "string" ||
+        item.content.trim().length === 0 || item.content.length > 4000) {
+      return res.status(400).json({ error: "Некорректное сообщение или превышен лимит 4000 символов." });
+    }
+    safeMessages.push({ role: item.role, content: item.content.trim() });
+  }
+
+  if (safeMessages.at(-1).role !== "user") {
+    return res.status(400).json({ error: "Последнее сообщение должно быть от пользователя." });
+  }
+
+  try {
+    const client = new OpenAI({ apiKey, timeout: 30000, maxRetries: 1 });
+    const response = await client.responses.create({
+      model,
+      instructions: "Ты — JARVIS, полезный русскоязычный личный ИИ-ассистент. Отвечай ясно, доброжелательно и по делу. Не утверждай, что выполнил действия на телефоне, если они фактически не были выполнены.",
+      input: safeMessages
+    });
+
+    const answer = response.output_text?.trim();
+    if (!answer) {
+      return res.status(502).json({ error: "ИИ вернул пустой ответ. Попробуйте ещё раз." });
+    }
+    return res.json({ reply: answer, model });
+  } catch (error) {
+    const status = error?.status === 429 ? 429 : 502;
+    console.error("OpenAI request failed:", {
+      status: error?.status,
+      code: error?.code,
+      request_id: error?.request_id
+    });
+    return res.status(status).json({
+      error: status === 429
+        ? "Лимит запросов OpenAI временно исчерпан."
+        : "Не удалось получить ответ от ИИ. Проверьте настройки сервера и попробуйте позже."
+    });
+  }
+});
+
+app.use((error, _req, res, _next) => {
+  if (error instanceof SyntaxError && "body" in error) {
+    return res.status(400).json({ error: "Некорректный JSON." });
+  }
+  console.error("Server error:", error?.message || "unknown");
+  return res.status(500).json({ error: "Внутренняя ошибка сервера." });
+});
+
+app.listen(port, "0.0.0.0", () => {
+  console.log(`JARVIS backend listening on port ${port}; model=${model}`);
+});
