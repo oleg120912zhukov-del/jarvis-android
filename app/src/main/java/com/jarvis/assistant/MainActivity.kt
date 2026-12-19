@@ -1,28 +1,50 @@
 package com.jarvis.assistant
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.GCMParameterSpec
+
+private const val BACKEND_URL = "https://jarvis-gpt-backend.onrender.com"
+private const val KEY_ALIAS = "jarvis-client-token-key"
+
+private data class ChatMessage(val role: String, val content: String)
 
 class MainActivity : ComponentActivity() {
     private var recognizedText by mutableStateOf("")
     private var statusText by mutableStateOf("Система готова")
     private var pendingVoiceStart = false
+    private lateinit var tokenStore: SecureTokenStore
 
     private val audioPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -37,45 +59,121 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tokenStore = SecureTokenStore(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF00D9FF),
                 background = Color(0xFF07111B),
                 surface = Color(0xFF101F2D)
             )) {
+                var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
+                var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+                var busy by remember { mutableStateOf(false) }
+                var replyText by remember { mutableStateOf("Привет! Я JARVIS. Напиши сообщение или воспользуйся голосовым вводом.") }
+                val scope = rememberCoroutineScope()
+
                 Surface(Modifier.fillMaxSize(), color = Color(0xFF07111B)) {
                     Column(
-                        Modifier.fillMaxSize().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text("J.A.R.V.I.S.", color = Color(0xFF00D9FF), fontSize = 32.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Text("Личный голосовой ассистент", color = Color.LightGray)
-                        Spacer(Modifier.height(28.dp))
-                        Text(statusText, color = Color(0xFF8FEAFF))
+                        Spacer(Modifier.height(6.dp))
+                        Text("Личный ИИ-ассистент", color = Color.LightGray)
                         Spacer(Modifier.height(18.dp))
+                        Text(statusText, color = Color(0xFF8FEAFF))
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = token,
+                            onValueChange = { token = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Клиентский токен JARVIS") },
+                            placeholder = { Text("Вставь токен из Render") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    tokenStore.save(token.trim())
+                                    statusText = "Токен сохранён в защищённом хранилище телефона"
+                                } catch (_: Exception) {
+                                    statusText = "Не удалось безопасно сохранить токен"
+                                }
+                            },
+                            enabled = token.isNotBlank() && !busy
+                        ) { Text("Сохранить токен") }
+                        Spacer(Modifier.height(14.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))
+                        ) {
+                            Text(
+                                replyText,
+                                modifier = Modifier.padding(16.dp),
+                                color = Color.White
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
                         OutlinedTextField(
                             value = recognizedText,
                             onValueChange = { recognizedText = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Команда для JARVIS") },
-                            placeholder = { Text("Например: открой YouTube") }
+                            label = { Text("Сообщение для JARVIS") },
+                            placeholder = { Text("Например: расскажи о космосе") }
                         )
-                        Spacer(Modifier.height(16.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { requestVoiceInput() }) { Text("Говорить") }
-                            Button(onClick = {
-                                statusText = if (recognizedText.isBlank()) {
-                                    "Введите команду или нажмите «Говорить»"
-                                } else {
-                                    "Команда принята: " + recognizedText.trim()
-                                }
-                            }) { Text("Отправить") }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { requestVoiceInput() },
+                                modifier = Modifier.weight(1f),
+                                enabled = !busy
+                            ) { Text("Говорить") }
+                            Button(
+                                onClick = {
+                                    val userText = recognizedText.trim()
+                                    val activeToken = token.trim()
+                                    if (activeToken.isBlank()) {
+                                        statusText = "Сначала введи и сохрани клиентский токен"
+                                    } else if (userText.isNotBlank() && !busy) {
+                                        busy = true
+                                        statusText = "Отправляю запрос в GPT…"
+                                        val updated = (messages + ChatMessage("user", userText)).takeLast(20)
+                                        scope.launch {
+                                            try {
+                                                val answer = withContext(Dispatchers.IO) {
+                                                    JarvisApi.send(BACKEND_URL, activeToken, updated)
+                                                }
+                                                messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
+                                                replyText = answer
+                                                recognizedText = ""
+                                                statusText = "Ответ получен"
+                                            } catch (e: Exception) {
+                                                statusText = e.message ?: "Не удалось связаться с сервером"
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                enabled = !busy && recognizedText.isNotBlank()
+                            ) {
+                                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text("Отправить")
+                            }
                         }
-                        Spacer(Modifier.height(20.dp))
-                        Text("Версия 0.1 • Локальный интерфейс", color = Color.Gray,
-                            style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            "Сервер: jarvis-gpt-backend.onrender.com",
+                            color = Color.Gray,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text("Версия 0.3.0", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -122,4 +220,87 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object { private const val REQUEST_SPEECH = 1001 }
+}
+
+private object JarvisApi {
+    fun send(baseUrl: String, token: String, messages: List<ChatMessage>): String {
+        val connection = (URL("$baseUrl/v1/chat").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20000
+            readTimeout = 45000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+        try {
+            val array = JSONArray()
+            messages.forEach { item ->
+                array.put(JSONObject().put("role", item.role).put("content", item.content))
+            }
+            val body = JSONObject().put("messages", array).toString()
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val json = try { JSONObject(responseText) } catch (_: Exception) { JSONObject() }
+            if (code !in 200..299) {
+                val detail = json.optString("error", "HTTP $code")
+                throw IllegalStateException("Ошибка сервера ($code): $detail")
+            }
+            return json.optString("reply").takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Сервер вернул пустой ответ")
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+private class SecureTokenStore(context: Context) {
+    private val prefs = context.getSharedPreferences("jarvis_secure_settings", Context.MODE_PRIVATE)
+
+    fun save(token: String) {
+        require(token.isNotBlank()) { "Токен пустой" }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getKey())
+        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        check(prefs.edit().putString("client_token", packed).commit()) {
+            "Не удалось сохранить токен"
+        }
+    }
+
+    fun load(): String? {
+        val packed = prefs.getString("client_token", null) ?: return null
+        return try {
+            val parts = packed.split(":")
+            require(parts.size == 2)
+            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+            val encrypted = Base64.decode(parts[1], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(encrypted), Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getKey(): javax.crypto.SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getKey(KEY_ALIAS, null)
+        if (existing is javax.crypto.SecretKey) return existing
+        val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
+        generator.init(
+            android.security.keystore.KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                    android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+        return generator.generateKey()
+    }
 }
