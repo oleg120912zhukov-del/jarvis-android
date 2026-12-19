@@ -395,6 +395,10 @@ class MainActivity : ComponentActivity() {
                     if (updated.size == existing.size) "Не нашёл запись «$label» в памяти."
                     else "Удалил запись «$label» из долговременной памяти."
                 }
+                "request_assistant_role" -> {
+                    requestAssistantRole()
+                    "Открыл системный экран назначения JARVIS помощником Android. Подтверди выбор в системном окне; пока ты не подтвердил, JARVIS ещё не назначен."
+                }
                 else -> "Действие отклонено: неизвестный инструмент."
             }
         } catch (e: SecurityException) {
@@ -437,19 +441,29 @@ class MainActivity : ComponentActivity() {
 
     private fun requestAssistantRole() {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
-            statusText = "Роль системного помощника требует Android 10 или новее"
+            statusText = "Для системной роли помощника требуется Android 10 или новее"
             return
         }
         try {
             val roleManager = getSystemService(RoleManager::class.java)
             if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
-                startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+                if (roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                    statusText = "JARVIS уже выбран системным помощником"
+                } else {
+                    startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+                    statusText = "Ожидаю подтверждения выбора JARVIS в системном окне"
+                }
             } else {
                 startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                statusText = "Открой раздел «Цифровой помощник» и проверь доступные варианты"
+                statusText = "Роль помощника недоступна через API. Проверь раздел «Цифровой помощник» в настройках."
             }
         } catch (_: Exception) {
-            statusText = "Не удалось открыть выбор системного помощника"
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                statusText = "Открыл системные настройки приложений по умолчанию"
+            } catch (_: Exception) {
+                statusText = "HyperOS не позволила открыть настройки помощника"
+            }
         }
     }
 
