@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
 import android.content.Intent
+import android.provider.Settings
+import android.media.AudioManager
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -264,6 +266,31 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         Spacer(Modifier.height(14.dp))
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                Text("УПРАВЛЕНИЕ ТЕЛЕФОНОМ", color = Color(0xFF00D9FF))
+                                Text("JARVIS открывает системные панели Android. Изменения Wi-Fi, Bluetooth и других параметров подтверждай в настройках телефона.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { openSystemSettings(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }, modifier = Modifier.weight(1f)) { Text("Интернет") }
+                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Bluetooth") }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_SOUND_SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Звук") }
+                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Экран") }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_BATTERY_SAVER_SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Батарея") }
+                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:" + packageName) }, modifier = Modifier.weight(1f)) { Text("Настройки JARVIS") }
+                                }
+                                Text("Громкость мультимедиа", color = Color.White, modifier = Modifier.padding(top = 8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { adjustMediaVolume(false) }, modifier = Modifier.weight(1f)) { Text("Тише −") }
+                                    OutlinedButton(onClick = { adjustMediaVolume(true) }, modifier = Modifier.weight(1f)) { Text("Громче +") }
+                                }
+                                OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_SETTINGS) }, modifier = Modifier.fillMaxWidth()) { Text("Все настройки телефона") }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                         if (messages.isEmpty()) {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -372,7 +399,7 @@ class MainActivity : ComponentActivity() {
                             color = Color.Gray,
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Text("Версия 0.6.0", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        Text("Версия 0.7.0", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -409,6 +436,37 @@ class MainActivity : ComponentActivity() {
             catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             statusText = "Черновик открыт. Выбери получателя и отправь сообщение вручную."
         } catch (_: Exception) { statusText = "Не удалось открыть WhatsApp" }
+    }
+
+    private fun openSystemSettings(action: String, data: String? = null) {
+        try {
+            val intent = Intent(action).apply {
+                if (data != null) this.data = Uri.parse(data)
+            }
+            startActivity(intent)
+            statusText = "Открыты системные настройки"
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+                statusText = "Открыты общие настройки Android"
+            } catch (_: Exception) {
+                statusText = "Не удалось открыть настройки"
+            }
+        }
+    }
+
+    private fun adjustMediaVolume(louder: Boolean) {
+        try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audio.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                if (louder) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                AudioManager.FLAG_SHOW_UI
+            )
+            statusText = if (louder) "Громкость увеличена" else "Громкость уменьшена"
+        } catch (_: Exception) {
+            statusText = "Не удалось изменить громкость"
+        }
     }
 
     private fun searchContacts(query: String) {
