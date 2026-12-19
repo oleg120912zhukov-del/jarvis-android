@@ -23,6 +23,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +90,7 @@ class MainActivity : ComponentActivity() {
     }
     private var pendingContactQuery = ""
 
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tokenStore = SecureTokenStore(this)
@@ -142,7 +150,7 @@ class MainActivity : ComponentActivity() {
                                 actions = {
                                     IconButton(onClick = { voiceReplies = !voiceReplies }) {
                                         Icon(
-                                            imageVector = if (voiceReplies) androidx.compose.material.icons.Icons.Default.VolumeUp else androidx.compose.material.icons.Icons.Default.VolumeOff,
+                                            imageVector = if (voiceReplies) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
                                             contentDescription = "Озвучивание ответов"
                                         )
                                     }
@@ -152,7 +160,7 @@ class MainActivity : ComponentActivity() {
                                         messages = listOf(ChatMessage("assistant", "История очищена. Чем займёмся?"))
                                         historyStore.save(messages)
                                     }) {
-                                        Icon(androidx.compose.material.icons.Icons.Default.DeleteOutline, contentDescription = "Очистить чат")
+                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "Очистить чат")
                                     }
                                 }
                             )
@@ -171,13 +179,13 @@ class MainActivity : ComponentActivity() {
                                         onClick = { requestVoiceInput() },
                                         enabled = !busy
                                     ) {
-                                        Icon(androidx.compose.material.icons.Icons.Default.Mic, contentDescription = "Голосовой ввод")
+                                        Icon(Icons.Filled.Mic, contentDescription = "Голосовой ввод")
                                     }
                                     OutlinedTextField(
                                         value = draft,
                                         onValueChange = { draft = it },
                                         modifier = Modifier.weight(1f),
-                                        placeholder = { Text("Напиши команду…") },
+                                        placeholder = { Text("Расскажи, что нужно…") },
                                         maxLines = 5,
                                         shape = MaterialTheme.shapes.extraLarge
                                     )
@@ -225,7 +233,7 @@ class MainActivity : ComponentActivity() {
                                         enabled = draft.isNotBlank() && !busy
                                     ) {
                                         if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                        else Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить")
+                                        else Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить")
                                     }
                                 }
                             }
@@ -250,7 +258,7 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    androidx.compose.material.icons.Icons.Default.AutoAwesome,
+                                                    Icons.Filled.AutoAwesome,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(38.dp),
                                                     tint = MaterialTheme.colorScheme.onSecondaryContainer
@@ -261,13 +269,13 @@ class MainActivity : ComponentActivity() {
                                         Text("Привет. Я JARVIS.", style = MaterialTheme.typography.headlineSmall)
                                         Spacer(Modifier.height(6.dp))
                                         Text(
-                                            "Твой ИИ-агент. Напиши, что нужно сделать.",
+                                            "Я слушаю. Просто расскажи, чем помочь.",
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                         Spacer(Modifier.height(20.dp))
                                         Text(
-                                            "Например: «Открой Telegram», «Сделай тише», «Найди контакт мама»",
+                                            "Можно говорить со мной обычными словами — я сам разберусь.",
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.bodySmall
                                         )
