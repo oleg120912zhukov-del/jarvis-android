@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.ContactsContract
 import android.content.Intent
 import android.provider.Settings
+import android.app.role.RoleManager
 import android.media.AudioManager
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -130,6 +131,15 @@ class MainActivity : ComponentActivity() {
                             Text("Озвучивать ответы JARVIS", color = Color.White)
                             Switch(checked = voiceReplies, onCheckedChange = { voiceReplies = it })
                         }
+                        OutlinedButton(
+                            onClick = { requestAssistantRole() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Назначить JARVIS помощником Android") }
+                        Text(
+                            "После назначения системный вызов помощника сможет открыть JARVIS. Постоянное распознавание слова «Джарвис» зависит от поддержки Android и HyperOS.",
+                            color = Color.LightGray,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
                             value = token,
@@ -436,6 +446,24 @@ class MainActivity : ComponentActivity() {
             catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             statusText = "Черновик открыт. Выбери получателя и отправь сообщение вручную."
         } catch (_: Exception) { statusText = "Не удалось открыть WhatsApp" }
+    }
+
+    private fun requestAssistantRole() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            statusText = "Роль системного помощника требует Android 10 или новее"
+            return
+        }
+        try {
+            val roleManager = getSystemService(RoleManager::class.java)
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+            } else {
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                statusText = "Открой раздел «Цифровой помощник» и проверь доступные варианты"
+            }
+        } catch (_: Exception) {
+            statusText = "Не удалось открыть выбор системного помощника"
+        }
     }
 
     private fun openSystemSettings(action: String, data: String? = null) {
