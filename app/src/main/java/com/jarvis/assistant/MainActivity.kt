@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -47,6 +49,8 @@ class MainActivity : ComponentActivity() {
     private var pendingVoiceStart = false
     private lateinit var tokenStore: SecureTokenStore
     private lateinit var historyStore: SecureChatHistoryStore
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
 
     private val audioPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -63,6 +67,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         tokenStore = SecureTokenStore(this)
         historyStore = SecureChatHistoryStore(this)
+        textToSpeech = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                val languageResult = textToSpeech?.setLanguage(Locale.forLanguageTag("ru-RU"))
+                ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                    languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                if (!ttsReady) statusText = "Русский голос не установлен. Проверь синтез речи Google."
+            } else {
+                statusText = "Не удалось запустить голосовой движок"
+            }
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF00D9FF),
@@ -72,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
                 var messages by remember { mutableStateOf(historyStore.load()) }
                 var busy by remember { mutableStateOf(false) }
+                var voiceReplies by remember { mutableStateOf(true) }
                 var replyText by remember { mutableStateOf("Привет! Я JARVIS. Напиши сообщение или воспользуйся голосовым вводом.") }
                 val scope = rememberCoroutineScope()
 
@@ -85,6 +100,14 @@ class MainActivity : ComponentActivity() {
                         Text("Личный ИИ-ассистент", color = Color.LightGray)
                         Spacer(Modifier.height(18.dp))
                         Text(statusText, color = Color(0xFF8FEAFF))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Озвучивать ответы JARVIS", color = Color.White)
+                            Switch(checked = voiceReplies, onCheckedChange = { voiceReplies = it })
+                        }
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
                             value = token,
@@ -185,6 +208,7 @@ class MainActivity : ComponentActivity() {
                                                 replyText = answer
                                                 recognizedText = ""
                                                 statusText = "Ответ получен"
+                                                if (voiceReplies) speakAnswer(answer)
                                             } catch (e: Exception) {
                                                 statusText = e.message ?: "Не удалось связаться с сервером"
                                             } finally {
@@ -200,6 +224,15 @@ class MainActivity : ComponentActivity() {
                                 else Text("Отправить")
                             }
                         }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val lastAnswer = messages.lastOrNull { it.role == "assistant" }?.content
+                                    ?: replyText
+                                if (lastAnswer.isNotBlank()) speakAnswer(lastAnswer)
+                            },
+                            enabled = !busy
+                        ) { Text("Повторить голосом") }
                         Spacer(Modifier.height(18.dp))
                         Text(
                             "Сервер: jarvis-gpt-backend.onrender.com",
@@ -211,6 +244,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun speakAnswer(text: String) {
+        if (!ttsReady || textToSpeech == null) {
+            statusText = "Голосовой движок ещё загружается или русский голос недоступен"
+            return
+        }
+        textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-answer")
+    }
+
+    override fun onDestroy() {
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
+        super.onDestroy()
     }
 
     private fun requestVoiceInput() {
