@@ -90,6 +90,19 @@ class MainActivity : ComponentActivity() {
     }
     private var pendingContactQuery = ""
 
+    private val assistantRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val roleManager = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            getSystemService(RoleManager::class.java)
+        } else null
+        statusText = if (roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) {
+            "JARVIS назначен системным помощником Android"
+        } else {
+            "JARVIS пока не назначен. Подтверди выбор в настройках помощника Android."
+        }
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -141,7 +154,7 @@ class MainActivity : ComponentActivity() {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("JARVIS", style = MaterialTheme.typography.titleLarge)
                                         Text(
-                                            if (busy) "Выполняю запрос…" else "ИИ-агент",
+                                            if (busy) "Выполняю запрос…" else statusText,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -496,7 +509,7 @@ class MainActivity : ComponentActivity() {
                 if (roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
                     statusText = "JARVIS уже выбран системным помощником"
                 } else {
-                    startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+                    assistantRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
                     statusText = "Ожидаю подтверждения выбора JARVIS в системном окне"
                 }
             } else {
