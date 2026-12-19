@@ -19,6 +19,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -117,6 +118,12 @@ class MainActivity : ComponentActivity() {
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
                 val scope = rememberCoroutineScope()
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LaunchedEffect(recognizedText) {
+                    if (recognizedText.isNotBlank()) {
+                        draft = recognizedText
+                        recognizedText = ""
+                    }
+                }
 
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Scaffold(
@@ -184,6 +191,7 @@ class MainActivity : ComponentActivity() {
                                                 messages = updated
                                                 historyStore.save(updated)
                                                 val local = executeChatCommand(text, memories)
+                                                if (text.startsWith("/token ", ignoreCase = true)) token = tokenStore.load().orEmpty()
                                                 if (local != null) {
                                                     val completed = (updated + ChatMessage("assistant", local)).takeLast(20)
                                                     messages = completed
