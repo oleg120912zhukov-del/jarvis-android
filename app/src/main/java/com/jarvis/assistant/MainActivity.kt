@@ -40,8 +40,10 @@ import javax.crypto.spec.GCMParameterSpec
 private const val BACKEND_URL = "https://jarvis-gpt-backend.onrender.com"
 private const val KEY_ALIAS = "jarvis-client-token-key"
 private const val HISTORY_KEY_ALIAS = "jarvis-chat-history-key"
+private const val MEMORY_KEY_ALIAS = "jarvis-long-term-memory-key"
 
 private data class ChatMessage(val role: String, val content: String)
+private data class MemoryEntry(val id: String, val label: String, val value: String)
 
 class MainActivity : ComponentActivity() {
     private var recognizedText by mutableStateOf("")
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private var pendingVoiceStart = false
     private lateinit var tokenStore: SecureTokenStore
     private lateinit var historyStore: SecureChatHistoryStore
+    private lateinit var memoryStore: SecureMemoryStore
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
 
@@ -67,6 +70,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         tokenStore = SecureTokenStore(this)
         historyStore = SecureChatHistoryStore(this)
+        memoryStore = SecureMemoryStore(this)
         textToSpeech = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 val languageResult = textToSpeech?.setLanguage(Locale.forLanguageTag("ru-RU"))
@@ -85,6 +89,9 @@ class MainActivity : ComponentActivity() {
             )) {
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
                 var messages by remember { mutableStateOf(historyStore.load()) }
+                var memories by remember { mutableStateOf(memoryStore.load()) }
+                var memoryLabel by remember { mutableStateOf("") }
+                var memoryValue by remember { mutableStateOf("") }
                 var busy by remember { mutableStateOf(false) }
                 var voiceReplies by remember { mutableStateOf(true) }
                 var replyText by remember { mutableStateOf("Привет! Я JARVIS. Напиши сообщение или воспользуйся голосовым вводом.") }
@@ -130,6 +137,30 @@ class MainActivity : ComponentActivity() {
                             },
                             enabled = token.isNotBlank() && !busy
                         ) { Text("Сохранить токен") }
+                        Spacer(Modifier.height(14.dp))
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                Text("ДОЛГОВРЕМЕННАЯ ПАМЯТЬ", color = Color(0xFF00D9FF))
+                                Text("Сохраняй важные факты и связи. Они останутся даже после очистки истории чата.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                OutlinedTextField(value = memoryLabel, onValueChange = { memoryLabel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Что запомнить (например, Мама)") }, singleLine = true)
+                                OutlinedTextField(value = memoryValue, onValueChange = { memoryValue = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Значение (например, Лена)") }, singleLine = true)
+                                Button(onClick = {
+                                    val label = memoryLabel.trim()
+                                    val value = memoryValue.trim()
+                                    if (label.isNotBlank() && value.isNotBlank() && label.length <= 80 && value.length <= 300) {
+                                        val updatedMemories = (memories.filterNot { it.label.equals(label, ignoreCase = true) } + MemoryEntry(java.util.UUID.randomUUID().toString(), label, value)).takeLast(50)
+                                        try { memoryStore.save(updatedMemories); memories = updatedMemories; memoryLabel = ""; memoryValue = ""; statusText = "Запись сохранена в защищённую память" }
+                                        catch (_: Exception) { statusText = "Не удалось сохранить память" }
+                                    } else statusText = "Заполни оба поля (до 80 и 300 символов)"
+                                }, enabled = !busy && memoryLabel.isNotBlank() && memoryValue.isNotBlank()) { Text("Запомнить") }
+                                memories.forEach { entry ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column(Modifier.weight(1f)) { Text(entry.label, color = Color.White); Text(entry.value, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+                                        TextButton(onClick = { val updated = memories.filterNot { it.id == entry.id }; try { memoryStore.save(updated); memories = updated; statusText = "Запись удалена из памяти" } catch (_: Exception) { statusText = "Не удалось удалить запись" } }, enabled = !busy) { Text("Удалить") }
+                                    }
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(14.dp))
                         if (messages.isEmpty()) {
                             Card(
@@ -201,7 +232,7 @@ class MainActivity : ComponentActivity() {
                                         scope.launch {
                                             try {
                                                 val answer = withContext(Dispatchers.IO) {
-                                                    JarvisApi.send(BACKEND_URL, activeToken, updated)
+                                                    JarvisApi.send(BACKEND_URL, activeToken, updated, memories)
                                                 }
                                                 messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
                                                 historyStore.save(messages)
@@ -304,7 +335,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private object JarvisApi {
-    fun send(baseUrl: String, token: String, messages: List<ChatMessage>): String {
+    fun send(baseUrl: String, token: String, messages: List<ChatMessage>, memories: List<MemoryEntry>): String {
         val connection = (URL("$baseUrl/v1/chat").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20000
@@ -318,7 +349,9 @@ private object JarvisApi {
             messages.forEach { item ->
                 array.put(JSONObject().put("role", item.role).put("content", item.content))
             }
-            val body = JSONObject().put("messages", array).toString()
+            val memoryArray = JSONArray()
+            memories.takeLast(50).forEach { memory -> memoryArray.put(JSONObject().put("label", memory.label).put("value", memory.value)) }
+            val body = JSONObject().put("messages", array).put("memories", memoryArray).toString()
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -447,6 +480,41 @@ private class SecureChatHistoryStore(context: Context) {
                 .setKeySize(256)
                 .build()
         )
+        return generator.generateKey()
+    }
+}
+
+private class SecureMemoryStore(context: Context) {
+    private val prefs = context.getSharedPreferences("jarvis_long_term_memory", Context.MODE_PRIVATE)
+    fun save(memories: List<MemoryEntry>) {
+        val array = JSONArray()
+        memories.takeLast(50).forEach { array.put(JSONObject().put("id", it.id).put("label", it.label).put("value", it.value)) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getKey())
+        val encrypted = cipher.doFinal(array.toString().toByteArray(Charsets.UTF_8))
+        val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        check(prefs.edit().putString("memories", packed).commit()) { "Не удалось сохранить память" }
+    }
+    fun load(): List<MemoryEntry> {
+        val packed = prefs.getString("memories", null) ?: return emptyList()
+        return try {
+            val parts = packed.split(":"); require(parts.size == 2)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
+            val array = JSONArray(String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), Charsets.UTF_8))
+            (0 until array.length()).mapNotNull { i ->
+                val item = array.optJSONObject(i) ?: return@mapNotNull null
+                val id = item.optString("id"); val label = item.optString("label"); val value = item.optString("value")
+                if (id.isNotBlank() && label.isNotBlank() && value.isNotBlank()) MemoryEntry(id, label, value) else null
+            }.takeLast(50)
+        } catch (_: Exception) { emptyList() }
+    }
+    private fun getKey(): javax.crypto.SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getKey(MEMORY_KEY_ALIAS, null)
+        if (existing is javax.crypto.SecretKey) return existing
+        val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
+        generator.init(android.security.keystore.KeyGenParameterSpec.Builder(MEMORY_KEY_ALIAS, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
         return generator.generateKey()
     }
 }
