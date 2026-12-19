@@ -2,6 +2,8 @@ package com.jarvis.assistant
 
 import android.Manifest
 import android.content.Context
+import android.net.Uri
+import android.provider.ContactsContract
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -44,6 +46,7 @@ private const val MEMORY_KEY_ALIAS = "jarvis-long-term-memory-key"
 
 private data class ChatMessage(val role: String, val content: String)
 private data class MemoryEntry(val id: String, val label: String, val value: String)
+private data class PhoneContact(val name: String, val number: String)
 
 class MainActivity : ComponentActivity() {
     private var recognizedText by mutableStateOf("")
@@ -54,6 +57,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var memoryStore: SecureMemoryStore
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
+    private var contactResults by mutableStateOf<List<PhoneContact>>(emptyList())
+    private var contactStatus by mutableStateOf("Поиск доступен после разрешения на чтение контактов")
 
     private val audioPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -66,7 +71,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    private val contactsPermission = registerForActivityResult(\n        ActivityResultContracts.RequestPermission()\n    ) { granted ->\n        if (granted) searchContacts(pendingContactQuery)\n        else contactStatus = "Нет разрешения на чтение контактов"\n    }\n    private var pendingContactQuery = ""\n\n    override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tokenStore = SecureTokenStore(this)
         historyStore = SecureChatHistoryStore(this)
@@ -160,6 +165,59 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        var contactQuery by remember { mutableStateOf("") }
+                        var contactToDial by remember { mutableStateOf<PhoneContact?>(null) }
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                Text("КОНТАКТЫ И ЗВОНКИ", color = Color(0xFF00D9FF))
+                                Text("Найди человека в телефонной книге. Перед вызовом JARVIS попросит подтверждение.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                OutlinedTextField(
+                                    value = contactQuery,
+                                    onValueChange = { contactQuery = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Имя контакта") },
+                                    placeholder = { Text("Например: мама или Лена") },
+                                    singleLine = true
+                                )
+                                Button(
+                                    onClick = {
+                                        val query = contactQuery.trim()
+                                        if (query.isBlank()) contactStatus = "Введи имя контакта"
+                                        else if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) searchContacts(query)
+                                        else { pendingContactQuery = query; contactsPermission.launch(Manifest.permission.READ_CONTACTS) }
+                                    },
+                                    enabled = !busy && contactQuery.isNotBlank()
+                                ) { Text("Найти контакт") }
+                                Text(contactStatus, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                contactResults.forEach { contact ->
+                                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(contact.name, color = Color.White)
+                                            Text(contact.number, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        TextButton(onClick = { contactToDial = contact }) { Text("Позвонить") }
+                                    }
+                                }
+                            }
+                        }
+                        if (contactToDial != null) {
+                            AlertDialog(
+                                onDismissRequest = { contactToDial = null },
+                                title = { Text("Подтвердить звонок?") },
+                                text = { Text("Открыть приложение телефона для звонка контакту «${contactToDial?.name}» по номеру ${contactToDial?.number}?") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        val chosen = contactToDial
+                                        contactToDial = null
+                                        if (chosen != null) openDialer(chosen.number)
+                                    }) { Text("Да, открыть звонок") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { contactToDial = null }) { Text("Отмена") }
+                                }
+                            )
                         }
                         Spacer(Modifier.height(14.dp))
                         if (messages.isEmpty()) {
@@ -270,10 +328,50 @@ class MainActivity : ComponentActivity() {
                             color = Color.Gray,
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Text("Версия 0.3.0", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        Text("Версия 0.5.0", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
+        }
+    }
+
+
+    private fun searchContacts(query: String) {
+        try {
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            )
+            val found = mutableListOf<PhoneContact>()
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+                arrayOf("%$query%"),
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext() && found.size < 10) {
+                    val name = cursor.getString(nameIndex).orEmpty()
+                    val number = cursor.getString(numberIndex).orEmpty()
+                    if (name.isNotBlank() && number.isNotBlank()) found.add(PhoneContact(name, number))
+                }
+            }
+            contactResults = found.distinctBy { it.number }
+            contactStatus = if (contactResults.isEmpty()) "Контакты не найдены" else "Найдено: ${contactResults.size}. Выбери нужного человека."
+        } catch (_: SecurityException) {
+            contactStatus = "Нет доступа к контактам. Разреши его в настройках Android."
+        } catch (_: Exception) {
+            contactStatus = "Не удалось прочитать контакты"
+        }
+    }
+
+    private fun openDialer(number: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(number)}")))
+        } catch (_: Exception) {
+            contactStatus = "Не удалось открыть приложение телефона"
         }
     }
 
