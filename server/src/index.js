@@ -2,10 +2,12 @@ import express from "express";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import OpenAI from "openai";
+import { timingSafeEqual } from "node:crypto";
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
 const apiKey = process.env.OPENAI_API_KEY;
+const clientToken = process.env.JARVIS_CLIENT_TOKEN;
 const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
 
 app.disable("x-powered-by");
@@ -25,8 +27,16 @@ app.get("/health", (_req, res) => {
 });
 
 app.post("/v1/chat", limiter, async (req, res) => {
-  if (!apiKey) {
-    return res.status(503).json({ error: "Сервер ещё не настроен: отсутствует OPENAI_API_KEY." });
+  if (!apiKey || !clientToken) {
+    return res.status(503).json({ error: "Сервер ещё не настроен: отсутствует обязательная конфигурация." });
+  }
+
+  const authorization = req.get("authorization") || "";
+  const suppliedToken = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  const expected = Buffer.from(clientToken);
+  const supplied = Buffer.from(suppliedToken);
+  if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
+    return res.status(401).json({ error: "Требуется действительный токен доступа JARVIS." });
   }
 
   const messages = req.body?.messages;
