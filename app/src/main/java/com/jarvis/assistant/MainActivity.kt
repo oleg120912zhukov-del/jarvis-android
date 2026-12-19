@@ -410,6 +410,30 @@ class MainActivity : ComponentActivity() {
                     requestAssistantRole()
                     "Открыл системный экран назначения JARVIS помощником Android. Подтверди выбор в системном окне; пока ты не подтвердил, JARVIS ещё не назначен."
                 }
+                "prepare_telegram_message" -> {
+                    val message = args.optString("message").trim().take(2000)
+                    if (message.isBlank()) return "Текст сообщения пуст."
+                    openTelegramDraft(message)
+                    "Открыл черновик Telegram. Выбери чат, проверь текст и отправь его самостоятельно."
+                }
+                "open_contact_dialer" -> {
+                    val query = args.optString("query").trim().take(80)
+                    if (query.isBlank()) return "Не указано имя контакта."
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                        pendingContactQuery = query
+                        contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                        "Android запросил разрешение на контакты. Разреши доступ и повтори просьбу позвонить."
+                    } else {
+                        searchContacts(query)
+                        if (contactResults.isEmpty()) "Контакт «$query» не найден."
+                        else if (contactResults.size > 1) "Нашёл несколько совпадений: " + contactResults.joinToString("; ") { it.name + " (" + it.number + ")" } + ". Уточни, кому звонить."
+                        else {
+                            val contact = contactResults.first()
+                            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(contact.number)}")))
+                            "Открыл номер ${contact.name} в номеронабирателе. Проверь номер и сам нажми вызов."
+                        }
+                    }
+                }
                 else -> "Действие отклонено: неизвестный инструмент."
             }
         } catch (e: SecurityException) {
@@ -437,6 +461,17 @@ class MainActivity : ComponentActivity() {
             catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             statusText = "Открываю результаты поиска YouTube"
         } catch (_: Exception) { statusText = "Не удалось открыть поиск YouTube" }
+    }
+
+    private fun openTelegramDraft(message: String) {
+        if (message.isBlank()) return
+        val url = "https://t.me/share/url?url=&text=${Uri.encode(message)}"
+        try {
+            val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { setPackage("org.telegram.messenger") }
+            try { startActivity(appIntent) }
+            catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            statusText = "Черновик Telegram открыт. Выбери чат и подтверди отправку."
+        } catch (_: Exception) { statusText = "Не удалось открыть Telegram" }
     }
 
     private fun openWhatsAppDraft(message: String) {
