@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -139,6 +140,8 @@ class MainActivity : ComponentActivity() {
                 var busy by remember { mutableStateOf(false) }
                 var voiceReplies by remember { mutableStateOf(true) }
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
+                var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
+                var tokenDraft by remember { mutableStateOf(token) }
                 val scope = rememberCoroutineScope()
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
                 val submitMessage: (String) -> Unit = { raw ->
@@ -194,6 +197,38 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                if (showTokenDialog) {
+                    AlertDialog(
+                        onDismissRequest = { if (token.isNotBlank()) showTokenDialog = false },
+                        title = { Text("Подключение JARVIS") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Вставь клиентский токен из JARVIS_CLIENT_TOKEN в Render. Он сохранится в защищённом хранилище телефона.")
+                                OutlinedTextField(
+                                    value = tokenDraft,
+                                    onValueChange = { tokenDraft = it },
+                                    label = { Text("Клиентский токен") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation()
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val value = tokenDraft.trim()
+                                if (value.isNotEmpty()) {
+                                    tokenStore.save(value)
+                                    token = value
+                                    showTokenDialog = false
+                                    statusText = "Токен сохранён"
+                                }
+                            }, enabled = tokenDraft.isNotBlank()) { Text("Сохранить") }
+                        },
+                        dismissButton = {
+                            if (token.isNotBlank()) TextButton(onClick = { showTokenDialog = false }) { Text("Отмена") }
+                        }
+                    )
+                }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Scaffold(
                         topBar = {
@@ -214,6 +249,12 @@ class MainActivity : ComponentActivity() {
                                             imageVector = if (voiceReplies) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
                                             contentDescription = "Озвучивание ответов"
                                         )
+                                    }
+                                    IconButton(onClick = {
+                                        tokenDraft = token
+                                        showTokenDialog = true
+                                    }) {
+                                        Icon(Icons.Filled.Settings, contentDescription = "Настроить подключение")
                                     }
                                     IconButton(onClick = {
                                         messages = emptyList()
