@@ -13,13 +13,15 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
-      JARVIS_KEYSTORE_PATH: ${{ runner.temp }}/jarvis-upload-key.jks
       JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
       JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
       JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set signing keystore path
+        run: echo "JARVIS_KEYSTORE_PATH=$RUNNER_TEMP/jarvis-upload-key.jks" >> "$GITHUB_ENV"
 
       - name: Validate signing secrets
         env:
