@@ -316,8 +316,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (intent?.getBooleanExtra(EXTRA_START_VOICE_INPUT, false) == true) {
+            window.decorView.post { requestVoiceInput() }
+        }
     }
 
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_START_VOICE_INPUT, false)) {
+            window.decorView.post { requestVoiceInput() }
+        }
+    }
 
     private fun executeAgentTool(name: String, args: JSONObject): String {
         return try {
@@ -591,7 +602,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    companion object { private const val REQUEST_SPEECH = 1001 }
+    companion object {
+        const val ACTION_ASSISTANT_LAUNCH = "com.jarvis.assistant.action.ASSISTANT_LAUNCH"
+        const val EXTRA_START_VOICE_INPUT = "com.jarvis.assistant.extra.START_VOICE_INPUT"
+        private const val REQUEST_SPEECH = 1001
+    }
 }
 
 private data class AgentToolCall(val name: String, val arguments: JSONObject)
