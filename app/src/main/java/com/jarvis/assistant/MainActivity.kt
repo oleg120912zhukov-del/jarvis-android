@@ -98,318 +98,203 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFF00D9FF),
-                background = Color(0xFF07111B),
-                surface = Color(0xFF101F2D)
-            )) {
-                var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
+            val scheme = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                dynamicDarkColorScheme(this@MainActivity)
+            } else {
+                darkColorScheme(
+                    primary = Color(0xFFB8C7FA),
+                    secondary = Color(0xFFBBC7E8),
+                    background = Color(0xFF101318),
+                    surface = Color(0xFF191D24)
+                )
+            }
+            MaterialTheme(colorScheme = scheme) {
                 var messages by remember { mutableStateOf(historyStore.load()) }
                 var memories by remember { mutableStateOf(memoryStore.load()) }
-                var memoryLabel by remember { mutableStateOf("") }
-                var memoryValue by remember { mutableStateOf("") }
+                var draft by remember { mutableStateOf("") }
                 var busy by remember { mutableStateOf(false) }
                 var voiceReplies by remember { mutableStateOf(true) }
-                var replyText by remember { mutableStateOf("Привет! Я JARVIS. Напиши сообщение или воспользуйся голосовым вводом.") }
+                var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
                 val scope = rememberCoroutineScope()
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
 
-                Surface(Modifier.fillMaxSize(), color = Color(0xFF07111B)) {
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text("J.A.R.V.I.S.", color = Color(0xFF00D9FF), fontSize = 32.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Личный ИИ-ассистент", color = Color.LightGray)
-                        Spacer(Modifier.height(18.dp))
-                        Text(statusText, color = Color(0xFF8FEAFF))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Озвучивать ответы JARVIS", color = Color.White)
-                            Switch(checked = voiceReplies, onCheckedChange = { voiceReplies = it })
-                        }
-                        OutlinedButton(
-                            onClick = { requestAssistantRole() },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Назначить JARVIS помощником Android") }
-                        Text(
-                            "После назначения системный вызов помощника сможет открыть JARVIS. Постоянное распознавание слова «Джарвис» зависит от поддержки Android и HyperOS.",
-                            color = Color.LightGray,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedTextField(
-                            value = token,
-                            onValueChange = { token = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Клиентский токен JARVIS") },
-                            placeholder = { Text("Вставь токен из Render") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                try {
-                                    tokenStore.save(token.trim())
-                                    statusText = "Токен сохранён в защищённом хранилище телефона"
-                                } catch (_: Exception) {
-                                    statusText = "Не удалось безопасно сохранить токен"
-                                }
-                            },
-                            enabled = token.isNotBlank() && !busy
-                        ) { Text("Сохранить токен") }
-                        Spacer(Modifier.height(14.dp))
-                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                Text("ДОЛГОВРЕМЕННАЯ ПАМЯТЬ", color = Color(0xFF00D9FF))
-                                Text("Сохраняй важные факты и связи. Они останутся даже после очистки истории чата.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                OutlinedTextField(value = memoryLabel, onValueChange = { memoryLabel = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Что запомнить (например, Мама)") }, singleLine = true)
-                                OutlinedTextField(value = memoryValue, onValueChange = { memoryValue = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Значение (например, Лена)") }, singleLine = true)
-                                Button(onClick = {
-                                    val label = memoryLabel.trim()
-                                    val value = memoryValue.trim()
-                                    if (label.isNotBlank() && value.isNotBlank() && label.length <= 80 && value.length <= 300) {
-                                        val updatedMemories = (memories.filterNot { it.label.equals(label, ignoreCase = true) } + MemoryEntry(java.util.UUID.randomUUID().toString(), label, value)).takeLast(50)
-                                        try { memoryStore.save(updatedMemories); memories = updatedMemories; memoryLabel = ""; memoryValue = ""; statusText = "Запись сохранена в защищённую память" }
-                                        catch (_: Exception) { statusText = "Не удалось сохранить память" }
-                                    } else statusText = "Заполни оба поля (до 80 и 300 символов)"
-                                }, enabled = !busy && memoryLabel.isNotBlank() && memoryValue.isNotBlank()) { Text("Запомнить") }
-                                memories.forEach { entry ->
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Column(Modifier.weight(1f)) { Text(entry.label, color = Color.White); Text(entry.value, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
-                                        TextButton(onClick = { val updated = memories.filterNot { it.id == entry.id }; try { memoryStore.save(updated); memories = updated; statusText = "Запись удалена из памяти" } catch (_: Exception) { statusText = "Не удалось удалить запись" } }, enabled = !busy) { Text("Удалить") }
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        var contactQuery by remember { mutableStateOf("") }
-                        var contactToDial by remember { mutableStateOf<PhoneContact?>(null) }
-                        var youtubeQuery by remember { mutableStateOf("") }
-                        var whatsappDraft by remember { mutableStateOf("") }
-                        var confirmWhatsApp by remember { mutableStateOf(false) }
-                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                Text("КОНТАКТЫ И ЗВОНКИ", color = Color(0xFF00D9FF))
-                                Text("Найди человека в телефонной книге. Перед вызовом JARVIS попросит подтверждение.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                OutlinedTextField(
-                                    value = contactQuery,
-                                    onValueChange = { contactQuery = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Имя контакта") },
-                                    placeholder = { Text("Например: мама или Лена") },
-                                    singleLine = true
-                                )
-                                Button(
-                                    onClick = {
-                                        val query = contactQuery.trim()
-                                        if (query.isBlank()) contactStatus = "Введи имя контакта"
-                                        else if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) searchContacts(query)
-                                        else { pendingContactQuery = query; contactsPermission.launch(Manifest.permission.READ_CONTACTS) }
-                                    },
-                                    enabled = !busy && contactQuery.isNotBlank()
-                                ) { Text("Найти контакт") }
-                                Text(contactStatus, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                contactResults.forEach { contact ->
-                                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(contact.name, color = Color.White)
-                                            Text(contact.number, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        TextButton(onClick = { contactToDial = contact }) { Text("Позвонить") }
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                Text("ПРИЛОЖЕНИЯ И ИНТЕГРАЦИИ", color = Color(0xFF00D9FF))
-                                Text("JARVIS открывает приложения и подготавливает действия. Отправка сообщений остаётся под твоим контролем.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { openExternalApp("org.telegram.messenger", "https://t.me/") }, modifier = Modifier.weight(1f)) { Text("Telegram") }
-                                    OutlinedButton(onClick = { openExternalApp("com.whatsapp", "https://wa.me/") }, modifier = Modifier.weight(1f)) { Text("WhatsApp") }
-                                }
-                                OutlinedButton(onClick = { openExternalApp("com.google.android.youtube", "https://www.youtube.com/") }, modifier = Modifier.fillMaxWidth()) { Text("Открыть YouTube") }
-                                OutlinedTextField(value = youtubeQuery, onValueChange = { youtubeQuery = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Поиск видео на YouTube") }, singleLine = true)
-                                OutlinedButton(onClick = { openYouTubeSearch(youtubeQuery.trim()) }, enabled = youtubeQuery.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Найти видео") }
-                                OutlinedTextField(value = whatsappDraft, onValueChange = { whatsappDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Текст сообщения WhatsApp") }, placeholder = { Text("Напиши сообщение…") })
-                                Button(onClick = { confirmWhatsApp = true }, enabled = whatsappDraft.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Подготовить сообщение WhatsApp") }
-                            }
-                        }
-                        if (confirmWhatsApp) {
-                            AlertDialog(
-                                onDismissRequest = { confirmWhatsApp = false },
-                                title = { Text("Открыть WhatsApp?") },
-                                text = { Text("JARVIS передаст подготовленный текст в WhatsApp. Выбери получателя и нажми «Отправить» самостоятельно.\n\n${whatsappDraft.take(500)}") },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        val draft = whatsappDraft.trim()
-                                        confirmWhatsApp = false
-                                        openWhatsAppDraft(draft)
-                                    }) { Text("Продолжить") }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { confirmWhatsApp = false }) { Text("Отмена") }
-                                }
-                            )
-                        }
-                        if (contactToDial != null) {
-                            AlertDialog(
-                                onDismissRequest = { contactToDial = null },
-                                title = { Text("Подтвердить звонок?") },
-                                text = { Text("Открыть приложение телефона для звонка контакту «${contactToDial?.name}» по номеру ${contactToDial?.number}?") },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        val chosen = contactToDial
-                                        contactToDial = null
-                                        if (chosen != null) openDialer(chosen.number)
-                                    }) { Text("Да, открыть звонок") }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { contactToDial = null }) { Text("Отмена") }
-                                }
-                            )
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                Text("УПРАВЛЕНИЕ ТЕЛЕФОНОМ", color = Color(0xFF00D9FF))
-                                Text("JARVIS открывает системные панели Android. Изменения Wi-Fi, Bluetooth и других параметров подтверждай в настройках телефона.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { openSystemSettings(Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }, modifier = Modifier.weight(1f)) { Text("Интернет") }
-                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Bluetooth") }
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_SOUND_SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Звук") }
-                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Экран") }
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_BATTERY_SAVER_SETTINGS) }, modifier = Modifier.weight(1f)) { Text("Батарея") }
-                                    OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:" + packageName) }, modifier = Modifier.weight(1f)) { Text("Настройки JARVIS") }
-                                }
-                                Text("Громкость мультимедиа", color = Color.White, modifier = Modifier.padding(top = 8.dp))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = { adjustMediaVolume(false) }, modifier = Modifier.weight(1f)) { Text("Тише −") }
-                                    OutlinedButton(onClick = { adjustMediaVolume(true) }, modifier = Modifier.weight(1f)) { Text("Громче +") }
-                                }
-                                OutlinedButton(onClick = { openSystemSettings(Settings.ACTION_SETTINGS) }, modifier = Modifier.fillMaxWidth()) { Text("Все настройки телефона") }
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        if (messages.isEmpty()) {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))
-                            ) {
-                                Text(replyText, modifier = Modifier.padding(16.dp), color = Color.White)
-                            }
-                        } else {
-                            messages.forEach { item ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = if (item.role == "user") Color(0xFF12394A) else Color(0xFF102536)
-                                    )
-                                ) {
-                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Scaffold(
+                        topBar = {
+                            CenterAlignedTopAppBar(
+                                title = {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("JARVIS", style = MaterialTheme.typography.titleLarge)
                                         Text(
-                                            if (item.role == "user") "ТЫ" else "JARVIS",
-                                            color = Color(0xFF00D9FF),
-                                            style = MaterialTheme.typography.labelSmall
+                                            if (busy) "Выполняю запрос…" else "ИИ-агент",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(item.content, color = Color.White)
+                                    }
+                                },
+                                actions = {
+                                    IconButton(onClick = { voiceReplies = !voiceReplies }) {
+                                        Icon(
+                                            imageVector = if (voiceReplies) androidx.compose.material.icons.Icons.Default.VolumeUp else androidx.compose.material.icons.Icons.Default.VolumeOff,
+                                            contentDescription = "Озвучивание ответов"
+                                        )
+                                    }
+                                    IconButton(onClick = {
+                                        messages = emptyList()
+                                        historyStore.clear()
+                                        messages = listOf(ChatMessage("assistant", "История очищена. Чем займёмся?"))
+                                        historyStore.save(messages)
+                                    }) {
+                                        Icon(androidx.compose.material.icons.Icons.Default.DeleteOutline, contentDescription = "Очистить чат")
                                     }
                                 }
-                                Spacer(Modifier.height(8.dp))
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    messages = emptyList()
-                                    historyStore.clear()
-                                    replyText = "История очищена. Начнём новый разговор!"
-                                    statusText = "История диалога удалена с телефона"
-                                },
-                                enabled = !busy
-                            ) { Text("Очистить историю") }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        OutlinedTextField(
-                            value = recognizedText,
-                            onValueChange = { recognizedText = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Сообщение для JARVIS") },
-                            placeholder = { Text("Например: расскажи о космосе") }
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { requestVoiceInput() },
-                                modifier = Modifier.weight(1f),
-                                enabled = !busy
-                            ) { Text("Говорить") }
-                            Button(
-                                onClick = {
-                                    val userText = recognizedText.trim()
-                                    val activeToken = token.trim()
-                                    if (activeToken.isBlank()) {
-                                        statusText = "Сначала введи и сохрани клиентский токен"
-                                    } else if (userText.isNotBlank() && !busy) {
-                                        busy = true
-                                        statusText = "Отправляю запрос в GPT…"
-                                        val updated = (messages + ChatMessage("user", userText)).takeLast(20)
-                                        messages = updated
-                                        historyStore.save(updated)
-                                        scope.launch {
-                                            try {
-                                                val answer = withContext(Dispatchers.IO) {
-                                                    JarvisApi.send(BACKEND_URL, activeToken, updated, memories)
+                            )
+                        },
+                        bottomBar = {
+                            Surface(
+                                tonalElevation = 3.dp,
+                                color = MaterialTheme.colorScheme.surface
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = { requestVoiceInput() },
+                                        enabled = !busy
+                                    ) {
+                                        Icon(androidx.compose.material.icons.Icons.Default.Mic, contentDescription = "Голосовой ввод")
+                                    }
+                                    OutlinedTextField(
+                                        value = draft,
+                                        onValueChange = { draft = it },
+                                        modifier = Modifier.weight(1f),
+                                        placeholder = { Text("Напиши команду…") },
+                                        maxLines = 5,
+                                        shape = MaterialTheme.shapes.extraLarge
+                                    )
+                                    FilledIconButton(
+                                        onClick = {
+                                            val text = draft.trim()
+                                            if (text.isNotBlank() && !busy) {
+                                                draft = ""
+                                                val userMessage = ChatMessage("user", text)
+                                                val updated = (messages + userMessage).takeLast(20)
+                                                messages = updated
+                                                historyStore.save(updated)
+                                                val local = executeChatCommand(text, memories)
+                                                if (local != null) {
+                                                    val completed = (updated + ChatMessage("assistant", local)).takeLast(20)
+                                                    messages = completed
+                                                    historyStore.save(completed)
+                                                    if (voiceReplies) speakAnswer(local)
+                                                } else if (token.isBlank()) {
+                                                    val warning = "Сначала настрой подключение: отправь команду /token ТВОЙ_КЛИЕНТСКИЙ_ТОКЕН. Токен сохранится в защищённом хранилище Android."
+                                                    messages = (updated + ChatMessage("assistant", warning)).takeLast(20)
+                                                    historyStore.save(messages)
+                                                } else {
+                                                    busy = true
+                                                    scope.launch {
+                                                        try {
+                                                            val answer = withContext(Dispatchers.IO) {
+                                                                JarvisApi.send(BACKEND_URL, token, updated, memories)
+                                                            }
+                                                            messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
+                                                            historyStore.save(messages)
+                                                            if (voiceReplies) speakAnswer(answer)
+                                                        } catch (e: Exception) {
+                                                            val error = e.message ?: "Не удалось связаться с сервером"
+                                                            messages = (updated + ChatMessage("assistant", "Ошибка: $error")).takeLast(20)
+                                                            historyStore.save(messages)
+                                                        } finally {
+                                                            busy = false
+                                                        }
+                                                    }
                                                 }
-                                                messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
-                                                historyStore.save(messages)
-                                                replyText = answer
-                                                recognizedText = ""
-                                                statusText = "Ответ получен"
-                                                if (voiceReplies) speakAnswer(answer)
-                                            } catch (e: Exception) {
-                                                statusText = e.message ?: "Не удалось связаться с сервером"
-                                            } finally {
-                                                busy = false
+                                            }
+                                        },
+                                        enabled = draft.isNotBlank() && !busy
+                                    ) {
+                                        if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                        else Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить")
+                                    }
+                                }
+                            }
+                        }
+                    ) { padding ->
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize().padding(padding),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (messages.isEmpty()) {
+                                item {
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(top = 56.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Surface(
+                                            shape = MaterialTheme.shapes.extraLarge,
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            modifier = Modifier.size(76.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    androidx.compose.material.icons.Icons.Default.AutoAwesome,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(38.dp),
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                                )
                                             }
                                         }
+                                        Spacer(Modifier.height(18.dp))
+                                        Text("Привет. Я JARVIS.", style = MaterialTheme.typography.headlineSmall)
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            "Твой ИИ-агент. Напиши, что нужно сделать.",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                        Spacer(Modifier.height(20.dp))
+                                        Text(
+                                            "Например: «Открой Telegram», «Сделай тише», «Найди контакт мама»",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
                                     }
-                                },
-                                modifier = Modifier.weight(1f),
-                                enabled = !busy && recognizedText.isNotBlank()
-                            ) {
-                                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                else Text("Отправить")
+                                }
+                            }
+                            items(messages.size) { index ->
+                                val message = messages[index]
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (message.role == "user") Arrangement.End else Arrangement.Start
+                                ) {
+                                    Surface(
+                                        color = if (message.role == "user") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = if (message.role == "user") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        shape = MaterialTheme.shapes.extraLarge,
+                                        modifier = Modifier.widthIn(max = 340.dp)
+                                    ) {
+                                        Text(
+                                            message.content,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                    }
+                                }
+                            }
+                            if (busy) {
+                                item {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Text("JARVIS думает…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = {
-                                val lastAnswer = messages.lastOrNull { it.role == "assistant" }?.content
-                                    ?: replyText
-                                if (lastAnswer.isNotBlank()) speakAnswer(lastAnswer)
-                            },
-                            enabled = !busy
-                        ) { Text("Повторить голосом") }
-                        Spacer(Modifier.height(18.dp))
-                        Text(
-                            "Сервер: jarvis-gpt-backend.onrender.com",
-                            color = Color.Gray,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Text("Версия 0.7.0", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
