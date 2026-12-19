@@ -198,24 +198,25 @@ class MainActivity : ComponentActivity() {
                                                 val updated = (messages + userMessage).takeLast(20)
                                                 messages = updated
                                                 historyStore.save(updated)
-                                                val local = executeChatCommand(text, memories)
-                                                if (text.startsWith("/token ", ignoreCase = true)) token = tokenStore.load().orEmpty()
-                                                if (local != null) {
-                                                    val completed = (updated + ChatMessage("assistant", local)).takeLast(20)
-                                                    messages = completed
-                                                    historyStore.save(completed)
-                                                    if (voiceReplies) speakAnswer(local)
-                                                } else if (token.isBlank()) {
-                                                    val warning = "Сначала настрой подключение: отправь команду /token ТВОЙ_КЛИЕНТСКИЙ_ТОКЕН. Токен сохранится в защищённом хранилище Android."
+                                                if (token.isBlank()) {
+                                                    val warning = "Подключение JARVIS не настроено. Нужен клиентский токен сервера; он хранится только в защищённом хранилище телефона."
                                                     messages = (updated + ChatMessage("assistant", warning)).takeLast(20)
                                                     historyStore.save(messages)
                                                 } else {
                                                     busy = true
                                                     scope.launch {
                                                         try {
-                                                            val answer = withContext(Dispatchers.IO) {
+                                                            val first = withContext(Dispatchers.IO) {
                                                                 JarvisApi.send(BACKEND_URL, token, updated, memories)
                                                             }
+                                                            val answer = if (first.toolCalls.isNotEmpty()) {
+                                                                val results = first.toolCalls.map { call ->
+                                                                    AgentToolResult(call.name, executeAgentTool(call.name, call.arguments))
+                                                                }
+                                                                withContext(Dispatchers.IO) {
+                                                                    JarvisApi.send(BACKEND_URL, token, updated, memories, results).reply
+                                                                }
+                                                            } else first.reply
                                                             messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
                                                             historyStore.save(messages)
                                                             if (voiceReplies) speakAnswer(answer)
@@ -317,6 +318,74 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    private fun executeAgentTool(name: String, args: JSONObject): String {
+        return try {
+            when (name) {
+                "launch_app" -> {
+                    val app = args.optString("app")
+                    val target = when (app) {
+                        "telegram" -> Triple("org.telegram.messenger", "https://t.me/", "Telegram")
+                        "whatsapp" -> Triple("com.whatsapp", "https://wa.me/", "WhatsApp")
+                        "youtube" -> Triple("com.google.android.youtube", "https://www.youtube.com/", "YouTube")
+                        else -> return "Отказ: приложение не входит в разрешённый список."
+                    }
+                    openExternalApp(target.first, target.second)
+                    "Открыт запуск приложения ${target.third}; если приложения нет, откроется веб-версия."
+                }
+                "media_volume" -> {
+                    val direction = args.optString("direction")
+                    if (direction !in listOf("up", "down")) return "Отказ: неизвестное направление громкости."
+                    adjustMediaVolume(direction == "up")
+                    if (direction == "up") "Громкость мультимедиа увеличена." else "Громкость мультимедиа уменьшена."
+                }
+                "open_settings" -> {
+                    val section = args.optString("section")
+                    val action = when (section) {
+                        "main" -> Settings.ACTION_SETTINGS
+                        "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+                        "internet" -> Settings.Panel.ACTION_INTERNET_CONNECTIVITY
+                        "display" -> Settings.ACTION_DISPLAY_SETTINGS
+                        "sound" -> Settings.ACTION_SOUND_SETTINGS
+                        "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+                        else -> return "Отказ: неизвестный раздел настроек."
+                    }
+                    openSystemSettings(action)
+                    "Открыл раздел настроек: $section."
+                }
+                "search_contacts" -> {
+                    val query = args.optString("query").trim().take(80)
+                    if (query.isBlank()) return "Не указано имя контакта."
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                        pendingContactQuery = query
+                        contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                        "Android запросил разрешение на чтение контактов. Разреши доступ и затем попроси меня найти контакт ещё раз."
+                    } else {
+                        searchContacts(query)
+                        if (contactResults.isEmpty()) "Контакт «$query» не найден."
+                        else "Найдено:\n" + contactResults.joinToString("\n") { "${it.name}: ${it.number}" }
+                    }
+                }
+                "prepare_whatsapp_message" -> {
+                    val message = args.optString("message").trim().take(2000)
+                    if (message.isBlank()) return "Текст сообщения пуст."
+                    openWhatsAppDraft(message)
+                    "Открыл черновик WhatsApp. Выбери получателя, проверь текст и нажми «Отправить» самостоятельно. Автоматическая отправка не выполнялась."
+                }
+                "search_youtube" -> {
+                    val query = args.optString("query").trim().take(200)
+                    if (query.isBlank()) return "Не указан запрос для YouTube."
+                    openYouTubeSearch(query)
+                    "Открыл поиск YouTube по запросу: $query."
+                }
+                else -> "Действие отклонено: неизвестный инструмент."
+            }
+        } catch (e: SecurityException) {
+            "Android не разрешил действие: ${e.message ?: "нужно разрешение"}."
+        } catch (e: Exception) {
+            "Не удалось выполнить действие: ${e.message ?: "ошибка телефона"}."
+        }
+    }
 
     private fun executeChatCommand(raw: String, currentMemories: List<MemoryEntry>): String? {
         val command = raw.trim()
@@ -621,8 +690,12 @@ class MainActivity : ComponentActivity() {
     companion object { private const val REQUEST_SPEECH = 1001 }
 }
 
+private data class AgentToolCall(val name: String, val arguments: JSONObject)
+private data class AgentToolResult(val name: String, val result: String)
+private data class AgentResponse(val reply: String, val toolCalls: List<AgentToolCall>)
+
 private object JarvisApi {
-    fun send(baseUrl: String, token: String, messages: List<ChatMessage>, memories: List<MemoryEntry>): String {
+    fun send(baseUrl: String, token: String, messages: List<ChatMessage>, memories: List<MemoryEntry>, toolResults: List<AgentToolResult> = emptyList()): AgentResponse {
         val connection = (URL("$baseUrl/v1/chat").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20000
@@ -638,7 +711,9 @@ private object JarvisApi {
             }
             val memoryArray = JSONArray()
             memories.takeLast(50).forEach { memory -> memoryArray.put(JSONObject().put("label", memory.label).put("value", memory.value)) }
-            val body = JSONObject().put("messages", array).put("memories", memoryArray).toString()
+            val resultsArray = JSONArray()
+            toolResults.forEach { item -> resultsArray.put(JSONObject().put("name", item.name).put("result", item.result)) }
+            val body = JSONObject().put("messages", array).put("memories", memoryArray).put("tool_results", resultsArray).toString()
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -648,8 +723,16 @@ private object JarvisApi {
                 val detail = json.optString("error", "HTTP $code")
                 throw IllegalStateException("Ошибка сервера ($code): $detail")
             }
-            return json.optString("reply").takeIf { it.isNotBlank() }
+            val reply = json.optString("reply").takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Сервер вернул пустой ответ")
+            val callsJson = json.optJSONArray("tool_calls") ?: JSONArray()
+            val calls = (0 until callsJson.length()).mapNotNull { index ->
+                val item = callsJson.optJSONObject(index) ?: return@mapNotNull null
+                val name = item.optString("name")
+                val args = try { JSONObject(item.optString("arguments", "{}")) } catch (_: Exception) { JSONObject() }
+                if (name.isBlank()) null else AgentToolCall(name, args)
+            }
+            return AgentResponse(reply, calls)
         } finally {
             connection.disconnect()
         }
