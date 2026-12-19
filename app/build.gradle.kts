@@ -3,23 +3,70 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val signingStorePath = System.getenv("JARVIS_KEYSTORE_PATH")
+val signingStorePassword = System.getenv("JARVIS_KEYSTORE_PASSWORD")
+val signingKeyAlias = System.getenv("JARVIS_KEY_ALIAS")
+val signingKeyPassword = System.getenv("JARVIS_KEY_PASSWORD")
+
+val signingValues = listOf(
+    signingStorePath,
+    signingStorePassword,
+    signingKeyAlias,
+    signingKeyPassword
+)
+if (signingValues.any { it.isNullOrBlank() }) {
+    throw GradleException(
+        "JARVIS signing is required. Configure JARVIS_KEYSTORE_PATH, " +
+            "JARVIS_KEYSTORE_PASSWORD, JARVIS_KEY_ALIAS and JARVIS_KEY_PASSWORD."
+    )
+}
+
 android {
     namespace = "com.jarvis.assistant"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
+
+    signingConfigs {
+        create("jarvis") {
+            storeFile = file(signingStorePath!!)
+            storePassword = signingStorePassword
+            keyAlias = signingKeyAlias
+            keyPassword = signingKeyPassword
+            storeType = "JKS"
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("jarvis")
+        }
+        release {
+            signingConfig = signingConfigs.getByName("jarvis")
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
     buildFeatures { compose = true }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
 }
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
