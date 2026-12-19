@@ -21,6 +21,8 @@ const limiter = rateLimit({
 });
 
 const tools = [
+  { type: "function", function: { name: "launch_installed_app", description: "Найти и открыть установленное на телефоне приложение по его отображаемому названию, если это не Telegram, WhatsApp или YouTube", parameters: { type: "object", properties: { app_name: { type: "string", minLength: 1, maxLength: 80 } }, required: ["app_name"], additionalProperties: false } } },
+  { type: "function", function: { name: "prepare_message_share", description: "Открыть системное меню Android для передачи подготовленного текста в любое совместимое приложение. Не отправляет сообщение автоматически.", parameters: { type: "object", properties: { message: { type: "string", minLength: 1, maxLength: 2000 } }, required: ["message"], additionalProperties: false } } },
   { type: "function", function: { name: "launch_app", description: "Открыть одно из разрешённых приложений на телефоне", parameters: { type: "object", properties: { app: { type: "string", enum: ["telegram", "whatsapp", "youtube"] } }, required: ["app"], additionalProperties: false } } },
   { type: "function", function: { name: "media_volume", description: "Изменить громкость мультимедиа на одно деление", parameters: { type: "object", properties: { direction: { type: "string", enum: ["up", "down"] } }, required: ["direction"], additionalProperties: false } } },
   { type: "function", function: { name: "open_settings", description: "Открыть раздел системных настроек Android", parameters: { type: "object", properties: { section: { type: "string", enum: ["main", "bluetooth", "internet", "display", "sound", "battery"] } }, required: ["section"], additionalProperties: false } } },
@@ -72,7 +74,7 @@ app.post("/v1/chat", limiter, async (req, res) => {
   try {
     const client = new OpenAI({ apiKey, baseURL: "https://api.groq.com/openai/v1", timeout: 30000, maxRetries: 1 });
     const system = [
-      "Ты — JARVIS, русскоязычный личный ИИ-агент. Понимай обычную речь, не требуй от пользователя специальных команд и сам выбирай инструменты, когда нужно выполнить действие на телефоне.",
+      "Ты — JARVIS, русскоязычный личный ИИ-агент. Понимай обычную речь, не требуй от пользователя специальных команд и сам выбирай инструменты, когда нужно выполнить действие на телефоне. Для запуска обычных приложений используй launch_installed_app, для подготовки текста в произвольном мессенджере — prepare_message_share.",
       "Вызывай только подходящий инструмент из списка. Если данных не хватает, задай один уточняющий вопрос вместо догадок. Для действий, которых нет среди инструментов, честно объясни ограничение. Не вызывай request_assistant_role, пока пользователь явно не попросил назначить JARVIS системным помощником.",
       "Никогда не говори, что действие выполнено, пока не получен результат инструмента. Подготовка сообщения WhatsApp лишь открывает черновик: пользователь сам выбирает адресата и нажимает отправку. Не обещай автоматическую отправку.",
       "Звонок не совершай автоматически. Поиск контактов может потребовать разрешения Android. Не пытайся обходить системные разрешения или ограничения безопасности.",
