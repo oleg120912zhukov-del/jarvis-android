@@ -177,6 +177,9 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(14.dp))
                         var contactQuery by remember { mutableStateOf("") }
                         var contactToDial by remember { mutableStateOf<PhoneContact?>(null) }
+                        var youtubeQuery by remember { mutableStateOf("") }
+                        var whatsappDraft by remember { mutableStateOf("") }
+                        var confirmWhatsApp by remember { mutableStateOf(false) }
                         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Text("КОНТАКТЫ И ЗВОНКИ", color = Color(0xFF00D9FF))
@@ -209,6 +212,39 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                                Text("ПРИЛОЖЕНИЯ И ИНТЕГРАЦИИ", color = Color(0xFF00D9FF))
+                                Text("JARVIS открывает приложения и подготавливает действия. Отправка сообщений остаётся под твоим контролем.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { openExternalApp("org.telegram.messenger", "https://t.me/") }, modifier = Modifier.weight(1f)) { Text("Telegram") }
+                                    OutlinedButton(onClick = { openExternalApp("com.whatsapp", "https://wa.me/") }, modifier = Modifier.weight(1f)) { Text("WhatsApp") }
+                                }
+                                OutlinedButton(onClick = { openExternalApp("com.google.android.youtube", "https://www.youtube.com/") }, modifier = Modifier.fillMaxWidth()) { Text("Открыть YouTube") }
+                                OutlinedTextField(value = youtubeQuery, onValueChange = { youtubeQuery = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Поиск видео на YouTube") }, singleLine = true)
+                                OutlinedButton(onClick = { openYouTubeSearch(youtubeQuery.trim()) }, enabled = youtubeQuery.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Найти видео") }
+                                OutlinedTextField(value = whatsappDraft, onValueChange = { whatsappDraft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Текст сообщения WhatsApp") }, placeholder = { Text("Напиши сообщение…") })
+                                Button(onClick = { confirmWhatsApp = true }, enabled = whatsappDraft.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Подготовить сообщение WhatsApp") }
+                            }
+                        }
+                        if (confirmWhatsApp) {
+                            AlertDialog(
+                                onDismissRequest = { confirmWhatsApp = false },
+                                title = { Text("Открыть WhatsApp?") },
+                                text = { Text("JARVIS передаст подготовленный текст в WhatsApp. Выбери получателя и нажми «Отправить» самостоятельно.\n\n${whatsappDraft.take(500)}") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        val draft = whatsappDraft.trim()
+                                        confirmWhatsApp = false
+                                        openWhatsAppDraft(draft)
+                                    }) { Text("Продолжить") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { confirmWhatsApp = false }) { Text("Отмена") }
+                                }
+                            )
                         }
                         if (contactToDial != null) {
                             AlertDialog(
@@ -336,13 +372,44 @@ class MainActivity : ComponentActivity() {
                             color = Color.Gray,
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Text("Версия 0.5.0", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                        Text("Версия 0.6.0", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
     }
 
+
+    private fun openExternalApp(packageName: String, fallbackUrl: String) {
+        try {
+            val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)).apply { setPackage(packageName) }
+            try { startActivity(appIntent) }
+            catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl))) }
+            statusText = "Открываю приложение"
+        } catch (_: Exception) { statusText = "Не удалось открыть приложение или ссылку" }
+    }
+
+    private fun openYouTubeSearch(query: String) {
+        if (query.isBlank()) return
+        val url = "https://www.youtube.com/results?search_query=${Uri.encode(query)}"
+        try {
+            val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { setPackage("com.google.android.youtube") }
+            try { startActivity(appIntent) }
+            catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            statusText = "Открываю результаты поиска YouTube"
+        } catch (_: Exception) { statusText = "Не удалось открыть поиск YouTube" }
+    }
+
+    private fun openWhatsAppDraft(message: String) {
+        if (message.isBlank()) return
+        val url = "https://wa.me/?text=${Uri.encode(message)}"
+        try {
+            val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { setPackage("com.whatsapp") }
+            try { startActivity(appIntent) }
+            catch (_: Exception) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            statusText = "Черновик открыт. Выбери получателя и отправь сообщение вручную."
+        } catch (_: Exception) { statusText = "Не удалось открыть WhatsApp" }
+    }
 
     private fun searchContacts(query: String) {
         try {
