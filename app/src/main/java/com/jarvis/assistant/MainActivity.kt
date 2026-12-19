@@ -37,6 +37,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 private const val BACKEND_URL = "https://jarvis-gpt-backend.onrender.com"
 private const val KEY_ALIAS = "jarvis-client-token-key"
+private const val HISTORY_KEY_ALIAS = "jarvis-chat-history-key"
 
 private data class ChatMessage(val role: String, val content: String)
 
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private var statusText by mutableStateOf("Система готова")
     private var pendingVoiceStart = false
     private lateinit var tokenStore: SecureTokenStore
+    private lateinit var historyStore: SecureChatHistoryStore
 
     private val audioPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tokenStore = SecureTokenStore(this)
+        historyStore = SecureChatHistoryStore(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF00D9FF),
@@ -67,7 +70,7 @@ class MainActivity : ComponentActivity() {
                 surface = Color(0xFF101F2D)
             )) {
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
-                var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+                var messages by remember { mutableStateOf(historyStore.load()) }
                 var busy by remember { mutableStateOf(false) }
                 var replyText by remember { mutableStateOf("Привет! Я JARVIS. Напиши сообщение или воспользуйся голосовым вводом.") }
                 val scope = rememberCoroutineScope()
@@ -105,15 +108,42 @@ class MainActivity : ComponentActivity() {
                             enabled = token.isNotBlank() && !busy
                         ) { Text("Сохранить токен") }
                         Spacer(Modifier.height(14.dp))
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))
-                        ) {
-                            Text(
-                                replyText,
-                                modifier = Modifier.padding(16.dp),
-                                color = Color.White
-                            )
+                        if (messages.isEmpty()) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF102536))
+                            ) {
+                                Text(replyText, modifier = Modifier.padding(16.dp), color = Color.White)
+                            }
+                        } else {
+                            messages.forEach { item ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (item.role == "user") Color(0xFF12394A) else Color(0xFF102536)
+                                    )
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Text(
+                                            if (item.role == "user") "ТЫ" else "JARVIS",
+                                            color = Color(0xFF00D9FF),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(item.content, color = Color.White)
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    messages = emptyList()
+                                    historyStore.clear()
+                                    replyText = "История очищена. Начнём новый разговор!"
+                                    statusText = "История диалога удалена с телефона"
+                                },
+                                enabled = !busy
+                            ) { Text("Очистить историю") }
                         }
                         Spacer(Modifier.height(14.dp))
                         OutlinedTextField(
@@ -143,12 +173,15 @@ class MainActivity : ComponentActivity() {
                                         busy = true
                                         statusText = "Отправляю запрос в GPT…"
                                         val updated = (messages + ChatMessage("user", userText)).takeLast(20)
+                                        messages = updated
+                                        historyStore.save(updated)
                                         scope.launch {
                                             try {
                                                 val answer = withContext(Dispatchers.IO) {
                                                     JarvisApi.send(BACKEND_URL, activeToken, updated)
                                                 }
                                                 messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
+                                                historyStore.save(messages)
                                                 replyText = answer
                                                 recognizedText = ""
                                                 statusText = "Ответ получен"
@@ -293,6 +326,71 @@ private class SecureTokenStore(context: Context) {
         generator.init(
             android.security.keystore.KeyGenParameterSpec.Builder(
                 KEY_ALIAS,
+                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                    android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+        return generator.generateKey()
+    }
+}
+ 
+private class SecureChatHistoryStore(context: Context) {
+    private val prefs = context.getSharedPreferences("jarvis_chat_history", Context.MODE_PRIVATE)
+
+    fun save(messages: List<ChatMessage>) {
+        val array = JSONArray()
+        messages.takeLast(20).forEach { item ->
+            array.put(JSONObject().put("role", item.role).put("content", item.content))
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getKey())
+        val encrypted = cipher.doFinal(array.toString().toByteArray(Charsets.UTF_8))
+        val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        check(prefs.edit().putString("history", packed).commit()) {
+            "Не удалось сохранить историю"
+        }
+    }
+
+    fun load(): List<ChatMessage> {
+        val packed = prefs.getString("history", null) ?: return emptyList()
+        return try {
+            val parts = packed.split(":")
+            require(parts.size == 2)
+            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+            val encrypted = Base64.decode(parts[1], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getKey(), GCMParameterSpec(128, iv))
+            val array = JSONArray(String(cipher.doFinal(encrypted), Charsets.UTF_8))
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val role = item.optString("role")
+                val content = item.optString("content")
+                if (role in listOf("user", "assistant") && content.isNotBlank()) {
+                    ChatMessage(role, content)
+                } else null
+            }.takeLast(20)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun clear() {
+        check(prefs.edit().remove("history").commit()) { "Не удалось очистить историю" }
+    }
+
+    private fun getKey(): javax.crypto.SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getKey(HISTORY_KEY_ALIAS, null)
+        if (existing is javax.crypto.SecretKey) return existing
+        val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
+        generator.init(
+            android.security.keystore.KeyGenParameterSpec.Builder(
+                HISTORY_KEY_ALIAS,
                 android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
                     android.security.keystore.KeyProperties.PURPOSE_DECRYPT
             )
