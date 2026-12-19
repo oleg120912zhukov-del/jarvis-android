@@ -10,9 +10,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 22
-      - key: OPENAI_API_KEY
+      - key: GROQ_API_KEY
         sync: false
       - key: JARVIS_CLIENT_TOKEN
         sync: false
-      - key: OPENAI_MODEL
-        value: gpt-4.1-mini
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
