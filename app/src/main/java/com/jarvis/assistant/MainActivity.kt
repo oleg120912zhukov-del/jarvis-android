@@ -354,6 +354,36 @@ class MainActivity : ComponentActivity() {
     private fun executeAgentTool(name: String, args: JSONObject): String {
         return try {
             when (name) {
+                "launch_installed_app" -> {
+                    val query = args.optString("app_name").trim().take(80)
+                    if (query.isBlank()) return "Не указано название приложения."
+                    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    val candidates = packageManager.queryIntentActivities(launcherIntent, 0)
+                        .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+                        .distinctBy { it.first }
+                    val exact = candidates.filter { it.second.equals(query, true) }
+                    val matches = if (exact.isNotEmpty()) exact else candidates.filter { it.second.contains(query, true) }
+                    if (matches.isEmpty()) "Не нашёл установленное приложение «$query»."
+                    else if (matches.size > 1) "Нашёл несколько приложений: " + matches.take(6).joinToString(", ") { it.second } + ". Уточни название."
+                    else {
+                        val launchIntent = packageManager.getLaunchIntentForPackage(matches.first().first)
+                        if (launchIntent == null) "У приложения «${matches.first().second}» нет доступного экрана запуска."
+                        else {
+                            startActivity(launchIntent)
+                            "Открыл приложение «${matches.first().second}»."
+                        }
+                    }
+                }
+                "prepare_message_share" -> {
+                    val message = args.optString("message").trim().take(2000)
+                    if (message.isBlank()) return "Текст сообщения пуст."
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, message)
+                    }
+                    startActivity(Intent.createChooser(shareIntent, "Отправить через…"))
+                    "Открыл системное меню отправки текста. Выбери приложение и получателя, проверь сообщение и подтверди отправку в нём."
+                }
                 "launch_app" -> {
                     val app = args.optString("app")
                     val target = when (app) {
