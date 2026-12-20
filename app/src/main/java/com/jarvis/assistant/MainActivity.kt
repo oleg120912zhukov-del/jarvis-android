@@ -50,6 +50,7 @@ import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
+import java.util.concurrent.Executors
 
 private const val BACKEND_URL = "https://jarvis-gpt-backend.onrender.com"
 private const val KEY_ALIAS = "jarvis-client-token-key"
@@ -70,6 +71,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var memoryStore: SecureMemoryStore
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
+    private lateinit var supertonicEngine: SupertonicTtsEngine
+    private val ttsExecutor = Executors.newSingleThreadExecutor()
     private var contactResults by mutableStateOf<List<PhoneContact>>(emptyList())
     private var contactStatus by mutableStateOf("Поиск доступен после разрешения на чтение контактов")
 
@@ -112,6 +115,7 @@ class MainActivity : ComponentActivity() {
         tokenStore = SecureTokenStore(this)
         historyStore = SecureChatHistoryStore(this)
         memoryStore = SecureMemoryStore(this)
+        supertonicEngine = SupertonicTtsEngine(this)
         textToSpeech = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 val languageResult = textToSpeech?.setLanguage(Locale.forLanguageTag("ru-RU"))
@@ -139,6 +143,9 @@ class MainActivity : ComponentActivity() {
                 var draft by remember { mutableStateOf("") }
                 var busy by remember { mutableStateOf(false) }
                 var voiceReplies by remember { mutableStateOf(true) }
+                var selectedSpeakerId by remember {
+                    mutableIntStateOf(getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE).getInt("speaker_id", 1))
+                } }
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
                 var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                 var tokenDraft by remember { mutableStateOf(token) }
@@ -173,7 +180,7 @@ class MainActivity : ComponentActivity() {
                                     } else first.reply
                                     messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
                                     historyStore.save(messages)
-                                    if (voiceReplies) speakAnswer(answer)
+                                    if (voiceReplies) speakAnswer(answer, selectedSpeakerId)
                                 } catch (e: Exception) {
                                     val error = e.message ?: "Не удалось связаться с сервером"
                                     messages = (updated + ChatMessage("assistant", "Ошибка: $error")).takeLast(20)
@@ -200,16 +207,47 @@ class MainActivity : ComponentActivity() {
                 if (showTokenDialog) {
                     AlertDialog(
                         onDismissRequest = { if (token.isNotBlank()) showTokenDialog = false },
-                        title = { Text("Подключение JARVIS") },
+                        title = { Text("Настройки JARVIS") },
                         text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Вставь клиентский токен из JARVIS_CLIENT_TOKEN в Render. Он сохранится в защищённом хранилище телефона.")
+                            Column(
+                                modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Подключение")
+                                Text("Клиентский токен из JARVIS_CLIENT_TOKEN в Render хранится в защищённом хранилище телефона.")
                                 OutlinedTextField(
                                     value = tokenDraft,
                                     onValueChange = { tokenDraft = it },
                                     label = { Text("Клиентский токен") },
                                     singleLine = true,
                                     visualTransformation = PasswordVisualTransformation()
+                                )
+                                HorizontalDivider()
+                                Text("Голос помощника", style = MaterialTheme.typography.titleMedium)
+                                Text("Supertonic 3 · русский язык")
+                                listOf(1, 7, 8).forEach { speakerId ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = selectedSpeakerId == speakerId,
+                                            onClick = {
+                                                selectedSpeakerId = speakerId
+                                                getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE)
+                                                    .edit().putInt("speaker_id", speakerId).apply()
+                                            }
+                                        )
+                                        Text("Голос $speakerId", modifier = Modifier.weight(1f))
+                                        TextButton(onClick = {
+                                            speakAnswer("Здравствуйте! Я JARVIS. Чем могу помочь?", speakerId)
+                                        }) { Text("Прослушать") }
+                                    }
+                                }
+                                Text(
+                                    "Голос загружается один раз. Переключение между ID не перезагружает модель.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         },
@@ -675,15 +713,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun speakAnswer(text: String) {
-        if (!ttsReady || textToSpeech == null) {
-            statusText = "Голосовой движок ещё загружается или русский голос недоступен"
-            return
+    private fun speakAnswer(text: String, speakerId: Int) {
+        ttsExecutor.execute {
+            try {
+                supertonicEngine.speak(text, speakerId)
+            } catch (e: Exception) {
+                val detail = e.message ?: "неизвестная ошибка"
+                runOnUiThread {
+                    statusText = "Supertonic 3 недоступен: $detail"
+                    if (ttsReady) {
+                        textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-answer-fallback")
+                    }
+                }
+            }
         }
-        textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-answer")
     }
 
     override fun onDestroy() {
+        ttsExecutor.shutdownNow()
+        supertonicEngine.release()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
