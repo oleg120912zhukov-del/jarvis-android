@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
 import java.util.Locale
 import android.util.Base64
 import androidx.activity.ComponentActivity
@@ -68,8 +67,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var tokenStore: SecureTokenStore
     private lateinit var historyStore: SecureChatHistoryStore
     private lateinit var memoryStore: SecureMemoryStore
-    private var textToSpeech: TextToSpeech? = null
-    private var ttsReady = false
+    private val voicePreferences by lazy { getSharedPreferences("jarvis_voice_settings", Context.MODE_PRIVATE) }
     private var contactResults by mutableStateOf<List<PhoneContact>>(emptyList())
     private var contactStatus by mutableStateOf("Поиск доступен после разрешения на чтение контактов")
 
@@ -112,16 +110,6 @@ class MainActivity : ComponentActivity() {
         tokenStore = SecureTokenStore(this)
         historyStore = SecureChatHistoryStore(this)
         memoryStore = SecureMemoryStore(this)
-        textToSpeech = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) {
-                val languageResult = textToSpeech?.setLanguage(Locale.forLanguageTag("ru-RU"))
-                ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
-                    languageResult != TextToSpeech.LANG_NOT_SUPPORTED
-                if (!ttsReady) statusText = "Русский голос не установлен. Проверь синтез речи Google."
-            } else {
-                statusText = "Не удалось запустить голосовой движок"
-            }
-        }
         setContent {
             val scheme = if (android.os.Build.VERSION.SDK_INT >= 31) {
                 dynamicDarkColorScheme(this@MainActivity)
@@ -139,6 +127,8 @@ class MainActivity : ComponentActivity() {
                 var draft by remember { mutableStateOf("") }
                 var busy by remember { mutableStateOf(false) }
                 var voiceReplies by remember { mutableStateOf(true) }
+                var selectedSpeakerId by remember { mutableIntStateOf(voicePreferences.getInt("speaker_id", 1)) }
+                var showVoiceDialog by remember { mutableStateOf(false) }
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
                 var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                 var tokenDraft by remember { mutableStateOf(token) }
@@ -173,7 +163,7 @@ class MainActivity : ComponentActivity() {
                                     } else first.reply
                                     messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
                                     historyStore.save(messages)
-                                    if (voiceReplies) speakAnswer(answer)
+                                    if (voiceReplies) speakAnswer(answer, selectedSpeakerId)
                                 } catch (e: Exception) {
                                     val error = e.message ?: "Не удалось связаться с сервером"
                                     messages = (updated + ChatMessage("assistant", "Ошибка: $error")).takeLast(20)
@@ -195,6 +185,41 @@ class MainActivity : ComponentActivity() {
                             submitMessage(spoken)
                         }
                     }
+                }
+
+                if (showVoiceDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showVoiceDialog = false },
+                        title = { Text("Голос помощника") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Выбери голос Supertonic 3. Выбор сохраняется на телефоне.")
+                                listOf(1, 7, 8).forEach { speakerId ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = selectedSpeakerId == speakerId,
+                                            onClick = {
+                                                selectedSpeakerId = speakerId
+                                                voicePreferences.edit().putInt("speaker_id", speakerId).apply()
+                                            }
+                                        )
+                                        Text("Голос $speakerId", modifier = Modifier.weight(1f))
+                                        TextButton(onClick = {
+                                            speakAnswer("Здравствуйте! Я Джарвис. Чем могу помочь?", speakerId)
+                                        }) {
+                                            Text("Прослушать")
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showVoiceDialog = false }) { Text("Готово") }
+                        }
+                    )
                 }
 
                 if (showTokenDialog) {
@@ -249,6 +274,9 @@ class MainActivity : ComponentActivity() {
                                             imageVector = if (voiceReplies) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
                                             contentDescription = "Озвучивание ответов"
                                         )
+                                    }
+                                    IconButton(onClick = { showVoiceDialog = true }) {
+                                        Icon(Icons.Filled.Settings, contentDescription = "Настройки голоса")
                                     }
                                     IconButton(onClick = {
                                         tokenDraft = token
@@ -675,18 +703,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun speakAnswer(text: String) {
-        if (!ttsReady || textToSpeech == null) {
-            statusText = "Голосовой движок ещё загружается или русский голос недоступен"
-            return
+    private fun speakAnswer(text: String, speakerId: Int) {
+        lifecycleScope.launch {
+            statusText = "Подготовка голоса Supertonic 3…"
+            try {
+                withContext(Dispatchers.IO) {
+                    SupertonicVoiceEngine.speak(this@MainActivity, text, speakerId)
+                }
+                statusText = "Система готова"
+            } catch (error: Exception) {
+                statusText = "Ошибка синтеза речи: ${error.message ?: "неизвестная ошибка"}"
+            }
         }
-        textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-answer")
     }
 
     override fun onDestroy() {
-        textToSpeech?.stop()
-        textToSpeech?.shutdown()
-        textToSpeech = null
+        SupertonicVoiceEngine.release()
         super.onDestroy()
     }
 
