@@ -3,7 +3,7 @@ name: Build JARVIS APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "jarvis-supertonic-original" ]
 
 permissions:
   contents: read
@@ -52,6 +52,20 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Download Supertonic 3 Russian model
+        run: |
+          MODEL_DIR="app/src/main/assets/supertonic"
+          mkdir -p "$MODEL_DIR"
+          curl --retry 3 -fL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2" -o "$RUNNER_TEMP/supertonic.tar.bz2"
+          tar -xjf "$RUNNER_TEMP/supertonic.tar.bz2" --strip-components=1 -C "$MODEL_DIR"
+          test -s "$MODEL_DIR/duration_predictor.int8.onnx"
+          test -s "$MODEL_DIR/text_encoder.int8.onnx"
+          test -s "$MODEL_DIR/vector_estimator.int8.onnx"
+          test -s "$MODEL_DIR/vocoder.int8.onnx"
+          test -s "$MODEL_DIR/tts.json"
+          test -s "$MODEL_DIR/unicode_indexer.bin"
+          test -s "$MODEL_DIR/voice.bin"
 
       - name: Build signed APKs
         env:
