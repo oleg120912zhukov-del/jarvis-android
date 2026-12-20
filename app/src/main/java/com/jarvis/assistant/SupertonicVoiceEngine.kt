@@ -18,77 +18,66 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/**
- * Offline Supertonic 3 engine. The model is downloaded once on first use;
- * speaker changes only update GenerationConfig.sid and do not reload the model.
- */
-object SupertonicVoiceEngine {
-    private const val MODEL_NAME = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
-    private const val MODEL_URL =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$MODEL_NAME.tar.bz2"
-
+/** Offline Supertonic 3 engine. One model instance is reused when the speaker changes. */
+class SupertonicTtsEngine(context: Context) {
+    private val appContext = context.applicationContext
     @Volatile private var engine: OfflineTts? = null
     private val lock = Any()
 
-    suspend fun speak(context: Context, text: String, speakerId: Int) {
+    suspend fun speak(text: String, speakerId: Int) {
         require(speakerId in listOf(1, 7, 8)) { "Неподдерживаемый Speaker ID" }
-        val tts = withContext(Dispatchers.IO) { getOrCreate(context.applicationContext) }
-        val audio = withContext(Dispatchers.Default) {
-            tts.generateWithConfig(
-                text,
-                GenerationConfig(
-                    sid = speakerId,
-                    speed = 1.0f,
-                    numSteps = 5,
-                    extra = mapOf("lang" to "ru")
-                )
-            )
+        val tts = withContext(Dispatchers.IO) { getOrCreate() }
+        val config = GenerationConfig().apply {
+            setSid(speakerId)
+            setSpeed(1.0f)
+            setNumSteps(5)
+            setExtra(mapOf("lang" to "ru"))
         }
+        val audio = withContext(Dispatchers.Default) { tts.generateWithConfig(text, config) }
         withContext(Dispatchers.IO) { play(audio.samples, audio.sampleRate) }
     }
 
-    private fun getOrCreate(context: Context): OfflineTts {
+    private fun getOrCreate(): OfflineTts {
         engine?.let { return it }
         synchronized(lock) {
             engine?.let { return it }
-            val modelDir = File(context.filesDir, MODEL_NAME)
-            if (!hasModelFiles(modelDir)) {
-                downloadAndExtract(modelDir)
-            }
-            val config = OfflineTtsConfig(
-                model = OfflineTtsModelConfig(
-                    supertonic = OfflineTtsSupertonicModelConfig(
-                        durationPredictor = File(modelDir, "duration_predictor.int8.onnx").absolutePath,
-                        textEncoder = File(modelDir, "text_encoder.int8.onnx").absolutePath,
-                        vectorEstimator = File(modelDir, "vector_estimator.int8.onnx").absolutePath,
-                        vocoder = File(modelDir, "vocoder.int8.onnx").absolutePath,
-                        ttsJson = File(modelDir, "tts.json").absolutePath,
-                        unicodeIndexer = File(modelDir, "unicode_indexer.bin").absolutePath,
-                        voiceStyle = File(modelDir, "voice.bin").absolutePath
-                    ),
-                    numThreads = 2,
-                    debug = false,
-                    provider = "cpu"
-                )
-            )
-            return OfflineTts(config = config).also { engine = it }
+            val modelName = "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
+            val modelDir = File(appContext.filesDir, modelName)
+            if (!hasModelFiles(modelDir)) downloadAndExtract(modelName, modelDir)
+
+            val supertonic = OfflineTtsSupertonicModelConfig.builder()
+                .setDurationPredictor(File(modelDir, "duration_predictor.int8.onnx").absolutePath)
+                .setTextEncoder(File(modelDir, "text_encoder.int8.onnx").absolutePath)
+                .setVectorEstimator(File(modelDir, "vector_estimator.int8.onnx").absolutePath)
+                .setVocoder(File(modelDir, "vocoder.int8.onnx").absolutePath)
+                .setTtsJson(File(modelDir, "tts.json").absolutePath)
+                .setUnicodeIndexer(File(modelDir, "unicode_indexer.bin").absolutePath)
+                .setVoiceStyle(File(modelDir, "voice.bin").absolutePath)
+                .build()
+            val model = OfflineTtsModelConfig.builder()
+                .setSupertonic(supertonic)
+                .setNumThreads(2)
+                .setDebug(false)
+                .setProvider("cpu")
+                .build()
+            val config = OfflineTtsConfig.builder().setModel(model).build()
+            return OfflineTts(config).also { engine = it }
         }
     }
 
-    private fun hasModelFiles(dir: File): Boolean {
-        val required = listOf(
-            "duration_predictor.int8.onnx", "text_encoder.int8.onnx",
-            "vector_estimator.int8.onnx", "vocoder.int8.onnx",
-            "tts.json", "unicode_indexer.bin", "voice.bin"
-        )
-        return required.all { File(dir, it).isFile && File(dir, it).length() > 0L }
-    }
+    private fun hasModelFiles(dir: File): Boolean = listOf(
+        "duration_predictor.int8.onnx", "text_encoder.int8.onnx",
+        "vector_estimator.int8.onnx", "vocoder.int8.onnx",
+        "tts.json", "unicode_indexer.bin", "voice.bin"
+    ).all { File(dir, it).isFile && File(dir, it).length() > 0L }
 
-    private fun downloadAndExtract(targetDir: File) {
-        val archive = File(targetDir.parentFile, "$MODEL_NAME.tar.bz2")
+    private fun downloadAndExtract(modelName: String, targetDir: File) {
+        val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$modelName.tar.bz2"
+        val archive = File(appContext.cacheDir, "$modelName.tar.bz2")
+        val staging = File(appContext.cacheDir, "$modelName-extract")
         targetDir.deleteRecursively()
         archive.parentFile?.mkdirs()
-        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
             readTimeout = 120_000
             instanceFollowRedirects = true
@@ -96,8 +85,8 @@ object SupertonicVoiceEngine {
         }
         try {
             connection.connect()
-            if (connection.responseCode !in 200..299) {
-                throw IllegalStateException("Не удалось загрузить модель (HTTP ${connection.responseCode})")
+            check(connection.responseCode in 200..299) {
+                "Не удалось загрузить модель (HTTP ${connection.responseCode})"
             }
             connection.inputStream.use { input ->
                 archive.outputStream().buffered().use { output -> input.copyTo(output) }
@@ -106,7 +95,6 @@ object SupertonicVoiceEngine {
             connection.disconnect()
         }
 
-        val staging = File(targetDir.parentFile, "$MODEL_NAME.tmp")
         staging.deleteRecursively()
         staging.mkdirs()
         try {
@@ -126,8 +114,8 @@ object SupertonicVoiceEngine {
                     }
                 }
             }
-            val modelRoot = File(staging, MODEL_NAME)
-            val source = if (hasModelFiles(modelRoot)) modelRoot else staging
+            val nested = File(staging, modelName)
+            val source = if (hasModelFiles(nested)) nested else staging
             check(hasModelFiles(source)) { "В архиве отсутствуют файлы Supertonic 3" }
             check(source.copyRecursively(targetDir, overwrite = true)) {
                 "Не удалось сохранить модель Supertonic 3"
@@ -140,13 +128,11 @@ object SupertonicVoiceEngine {
 
     private fun play(samples: FloatArray, sampleRate: Int) {
         val minBuffer = AudioTrack.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
+            sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
         require(minBuffer > 0) { "Не удалось подготовить аудиовыход" }
-        val pcm = ShortArray(samples.size) { index ->
-            (samples[index].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+        val pcm = ShortArray(samples.size) { i ->
+            (samples[i].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
         }
         val track = AudioTrack.Builder()
             .setAudioAttributes(
@@ -168,9 +154,9 @@ object SupertonicVoiceEngine {
         try {
             check(track.write(pcm, 0, pcm.size) >= 0) { "Не удалось передать звук на воспроизведение" }
             track.play()
-            while (track.playState == AudioTrack.PLAYSTATE_PLAYING && track.playbackHeadPosition < pcm.size) {
-                Thread.sleep(20)
-            }
+            while (track.playState == AudioTrack.PLAYSTATE_PLAYING &&
+                track.playbackHeadPosition < pcm.size
+            ) Thread.sleep(20)
         } finally {
             track.stop()
             track.release()

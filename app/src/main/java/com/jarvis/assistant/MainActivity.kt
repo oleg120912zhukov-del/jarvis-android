@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
                 var voiceReplies by remember { mutableStateOf(true) }
                 var selectedSpeakerId by remember {
                     mutableIntStateOf(getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE).getInt("speaker_id", 1))
-                } }
+                }
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
                 var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                 var tokenDraft by remember { mutableStateOf(token) }
