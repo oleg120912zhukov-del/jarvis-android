@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -137,11 +138,11 @@ class MainActivity : ComponentActivity() {
                 secondaryContainer = Color(0xFF393238),
                 onSecondaryContainer = Color(0xFFF4EAF0),
                 background = Color(0xFF17151A),
-                onBackground = Color(0xFFFFFFFF),
+                onBackground = Color(0xFFFFEAF2),
                 surface = Color(0xFF211F23),
-                onSurface = Color(0xFFFFFFFF),
+                onSurface = Color(0xFFFFEAF2),
                 surfaceVariant = Color(0xFF302B31),
-                onSurfaceVariant = Color(0xFFAEAEB2),
+                onSurfaceVariant = Color(0xFFD0BBC6),
                 surfaceContainer = Color(0xFF211F23),
                 surfaceContainerHigh = Color(0xFF302B31),
                 surfaceContainerLow = Color(0xFF1B191D),
@@ -156,16 +157,16 @@ class MainActivity : ComponentActivity() {
                 displayLarge = baseTypography.displayLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.5).sp),
                 displayMedium = baseTypography.displayMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.35).sp),
                 displaySmall = baseTypography.displaySmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = (-0.2).sp),
-                headlineLarge = baseTypography.headlineLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
-                headlineMedium = baseTypography.headlineMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
-                headlineSmall = baseTypography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
+                headlineLarge = baseTypography.headlineLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.3).sp),
+                headlineMedium = baseTypography.headlineMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.2).sp),
+                headlineSmall = baseTypography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = (-0.15).sp),
                 titleLarge = baseTypography.titleLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
                 titleMedium = baseTypography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp),
                 titleSmall = baseTypography.titleSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
                 bodyLarge = baseTypography.bodyLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = 0.05.sp),
                 bodyMedium = baseTypography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = 0.08.sp),
                 bodySmall = baseTypography.bodySmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp),
-                labelLarge = baseTypography.labelLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp),
+                labelLarge = baseTypography.labelLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
                 labelMedium = baseTypography.labelMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
                 labelSmall = baseTypography.labelSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp)
             )
@@ -173,11 +174,11 @@ class MainActivity : ComponentActivity() {
                 colorScheme = scheme,
                 typography = iosTypography,
                 shapes = Shapes(
-                    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                    small = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                    medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    large = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-                    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
+                    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    small = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    medium = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                    large = androidx.compose.foundation.shape.RoundedCornerShape(30.dp),
+                    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(38.dp)
                 )
             ) {
                 var messages by remember { mutableStateOf(historyStore.load()) }
@@ -260,8 +261,8 @@ class MainActivity : ComponentActivity() {
                         topBar = {
                             CenterAlignedTopAppBar(
                                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                    containerColor = Color(0xD9232026),
-                                    titleContentColor = Color.White,
+                                    containerColor = Color(0xA8322C35),
+                                    titleContentColor = Color(0xFFFFEAF2),
                                     actionIconContentColor = Color(0xFFF0A9C9)
                                 ),
                                 title = {
@@ -298,10 +299,11 @@ class MainActivity : ComponentActivity() {
                         bottomBar = {
                             Surface(
                                 tonalElevation = 0.dp,
-                                color = Color(0xE6211F24),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66F4C8DC)),
+                                color = Color(0xA82A252D),
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                                    topStart = 24.dp,
-                                    topEnd = 24.dp
+                                    topStart = 32.dp,
+                                    topEnd = 32.dp
                                 )
                             ) {
                                 Row(
@@ -387,7 +389,7 @@ class MainActivity : ComponentActivity() {
                                         color = if (message.role == "user") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = if (message.role == "user") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                         shape = MaterialTheme.shapes.extraLarge,
-                                        modifier = Modifier.widthIn(max = 340.dp)
+                                        modifier = Modifier.widthIn(max = 340.dp).border(1.dp, Color(0x55F4C8DC), MaterialTheme.shapes.extraLarge)
                                     ) {
                                         Text(
                                             message.content,
