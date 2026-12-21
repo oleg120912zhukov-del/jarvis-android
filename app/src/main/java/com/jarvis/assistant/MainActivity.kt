@@ -412,7 +412,6 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                             }
                         }
                     }
-                }
                 if (showTokenDialog) {
                     AlertDialog(
                         onDismissRequest = { showTokenDialog = false },
