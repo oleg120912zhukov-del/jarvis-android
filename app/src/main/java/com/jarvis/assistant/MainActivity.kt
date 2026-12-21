@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -147,8 +149,29 @@ class MainActivity : ComponentActivity() {
                 outlineVariant = Color(0xFF545458),
                 error = Color(0xFFFF4245)
             )
+            // iOS-inspired editorial typography: clean system sans, compact tracking,
+            // strong but restrained headings, and readable secondary text.
+            val baseTypography = Typography()
+            val iosTypography = baseTypography.copy(
+                displayLarge = baseTypography.displayLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.5).sp),
+                displayMedium = baseTypography.displayMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.35).sp),
+                displaySmall = baseTypography.displaySmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = (-0.2).sp),
+                headlineLarge = baseTypography.headlineLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+                headlineMedium = baseTypography.headlineMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+                headlineSmall = baseTypography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
+                titleLarge = baseTypography.titleLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+                titleMedium = baseTypography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp),
+                titleSmall = baseTypography.titleSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+                bodyLarge = baseTypography.bodyLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+                bodyMedium = baseTypography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = 0.05.sp),
+                bodySmall = baseTypography.bodySmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp),
+                labelLarge = baseTypography.labelLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp),
+                labelMedium = baseTypography.labelMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
+                labelSmall = baseTypography.labelSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp)
+            )
             MaterialTheme(
                 colorScheme = scheme,
+                typography = iosTypography,
                 shapes = Shapes(
                     extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
                     small = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
