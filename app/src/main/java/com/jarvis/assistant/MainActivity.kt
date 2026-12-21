@@ -35,7 +35,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -127,17 +132,60 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            val scheme = if (android.os.Build.VERSION.SDK_INT >= 31) {
-                dynamicDarkColorScheme(this@MainActivity)
-            } else {
-                darkColorScheme(
-                    primary = Color(0xFFB8C7FA),
-                    secondary = Color(0xFFBBC7E8),
-                    background = Color(0xFF101318),
-                    surface = Color(0xFF191D24)
+            // Soft rose-and-graphite visual language inspired by the supplied home-screen reference.
+            val scheme = darkColorScheme(
+                primary = Color(0xFFE9A0C2),
+                onPrimary = Color(0xFF211820),
+                primaryContainer = Color(0xFF513443),
+                onPrimaryContainer = Color(0xFFFFE6F0),
+                secondary = Color(0xFFB6AAB1),
+                onSecondary = Color.White,
+                secondaryContainer = Color(0xFF393238),
+                onSecondaryContainer = Color(0xFFF4EAF0),
+                background = Color(0xFF17151A),
+                onBackground = Color(0xFFFFEAF2),
+                surface = Color(0xFF211F23),
+                onSurface = Color(0xFFFFEAF2),
+                surfaceVariant = Color(0xFF302B31),
+                onSurfaceVariant = Color(0xFFD0BBC6),
+                surfaceContainer = Color(0xFF211F23),
+                surfaceContainerHigh = Color(0xFF302B31),
+                surfaceContainerLow = Color(0xFF1B191D),
+                outline = Color(0xFF4A3C45),
+                outlineVariant = Color(0xFF66515D),
+                error = Color(0xFFFF4245)
+            )
+            // iOS-inspired editorial typography: clean system sans, compact tracking,
+            // strong but restrained headings, and readable secondary text.
+            val baseTypography = Typography()
+            val iosTypography = baseTypography.copy(
+                displayLarge = baseTypography.displayLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.5).sp),
+                displayMedium = baseTypography.displayMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.35).sp),
+                displaySmall = baseTypography.displaySmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = (-0.2).sp),
+                headlineLarge = baseTypography.headlineLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.3).sp),
+                headlineMedium = baseTypography.headlineMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = (-0.2).sp),
+                headlineSmall = baseTypography.headlineSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = (-0.15).sp),
+                titleLarge = baseTypography.titleLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+                titleMedium = baseTypography.titleMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp),
+                titleSmall = baseTypography.titleSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.sp),
+                bodyLarge = baseTypography.bodyLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = 0.05.sp),
+                bodyMedium = baseTypography.bodyMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Light, letterSpacing = 0.08.sp),
+                bodySmall = baseTypography.bodySmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, letterSpacing = 0.1.sp),
+                labelLarge = baseTypography.labelLarge.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
+                labelMedium = baseTypography.labelMedium.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
+                labelSmall = baseTypography.labelSmall.copy(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp)
+            )
+            MaterialTheme(
+                colorScheme = scheme,
+                typography = iosTypography,
+                shapes = Shapes(
+                    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    small = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    medium = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+                    large = androidx.compose.foundation.shape.RoundedCornerShape(30.dp),
+                    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(38.dp)
                 )
-            }
-            MaterialTheme(colorScheme = scheme) {
+            ) {
                 var messages by remember { mutableStateOf(historyStore.load()) }
                 var memories by remember { mutableStateOf(memoryStore.load()) }
                 var draft by remember { mutableStateOf("") }
@@ -147,7 +195,7 @@ class MainActivity : ComponentActivity() {
                     mutableIntStateOf(getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE).getInt("speaker_id", 1))
                 }
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
-                var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
+var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                 var tokenDraft by remember { mutableStateOf(token) }
                 val scope = rememberCoroutineScope()
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -204,73 +252,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (showTokenDialog) {
-                    AlertDialog(
-                        onDismissRequest = { if (token.isNotBlank()) showTokenDialog = false },
-                        title = { Text("Настройки JARVIS") },
-                        text = {
-                            Column(
-                                modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("Подключение")
-                                Text("Клиентский токен из JARVIS_CLIENT_TOKEN в Render хранится в защищённом хранилище телефона.")
-                                OutlinedTextField(
-                                    value = tokenDraft,
-                                    onValueChange = { tokenDraft = it },
-                                    label = { Text("Клиентский токен") },
-                                    singleLine = true,
-                                    visualTransformation = PasswordVisualTransformation()
-                                )
-                                HorizontalDivider()
-                                Text("Голос помощника", style = MaterialTheme.typography.titleMedium)
-                                Text("Supertonic 3 · русский язык")
-                                listOf(1, 7, 8).forEach { speakerId ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RadioButton(
-                                            selected = selectedSpeakerId == speakerId,
-                                            onClick = {
-                                                selectedSpeakerId = speakerId
-                                                getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE)
-                                                    .edit().putInt("speaker_id", speakerId).apply()
-                                            }
-                                        )
-                                        Text("Голос $speakerId", modifier = Modifier.weight(1f))
-                                        TextButton(onClick = {
-                                            speakAnswer("Здравствуйте! Я JARVIS. Чем могу помочь?", speakerId)
-                                        }) { Text("Прослушать") }
-                                    }
-                                }
-                                Text(
-                                    "Голос загружается один раз. Переключение между ID не перезагружает модель.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                val value = tokenDraft.trim()
-                                if (value.isNotEmpty()) {
-                                    tokenStore.save(value)
-                                    token = value
-                                    showTokenDialog = false
-                                    statusText = "Токен сохранён"
-                                }
-                            }, enabled = tokenDraft.isNotBlank()) { Text("Сохранить") }
-                        },
-                        dismissButton = {
-                            if (token.isNotBlank()) TextButton(onClick = { showTokenDialog = false }) { Text("Отмена") }
-                        }
-                    )
-                }
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+
                     Scaffold(
+                        containerColor = Color.Transparent,
                         topBar = {
                             CenterAlignedTopAppBar(
+                                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                                    containerColor = Color(0xA8322C35),
+                                    titleContentColor = Color(0xFFFFEAF2),
+                                    actionIconContentColor = Color(0xFFF0A9C9)
+                                ),
                                 title = {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("JARVIS", style = MaterialTheme.typography.titleLarge)
@@ -282,6 +273,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 actions = {
+                                    TextButton(onClick = { tokenDraft = token; showTokenDialog = true }) {
+                                        Text(if (token.isBlank()) "Добавить ключ" else "Ключ API")
+                                    }
                                     IconButton(onClick = { voiceReplies = !voiceReplies }) {
                                         Icon(
                                             imageVector = if (voiceReplies) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
@@ -307,8 +301,13 @@ class MainActivity : ComponentActivity() {
                         },
                         bottomBar = {
                             Surface(
-                                tonalElevation = 3.dp,
-                                color = MaterialTheme.colorScheme.surface
+                                tonalElevation = 0.dp,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66F4C8DC)),
+                                color = Color(0xA82A252D),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                    topStart = 32.dp,
+                                    topEnd = 32.dp
+                                )
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -393,7 +392,7 @@ class MainActivity : ComponentActivity() {
                                         color = if (message.role == "user") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = if (message.role == "user") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                         shape = MaterialTheme.shapes.extraLarge,
-                                        modifier = Modifier.widthIn(max = 340.dp)
+                                        modifier = Modifier.widthIn(max = 340.dp).border(1.dp, Color(0x55F4C8DC), MaterialTheme.shapes.extraLarge)
                                     ) {
                                         Text(
                                             message.content,
@@ -413,6 +412,59 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+                if (showTokenDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showTokenDialog = false },
+                        title = { Text("Клиентский токен JARVIS") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Вставь токен сервера. Он будет сохранён в защищённом хранилище телефона.")
+                                OutlinedTextField(
+                                    value = tokenDraft,
+                                    onValueChange = { tokenDraft = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("API-ключ / токен") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation()
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val value = tokenDraft.trim()
+                                if (value.isNotEmpty()) {
+                                    try {
+                                        tokenStore.save(value)
+                                        token = value
+                                        statusText = "Клиентский токен сохранён"
+                                        showTokenDialog = false
+                                    } catch (e: Exception) {
+                                        statusText = e.message ?: "Не удалось сохранить токен"
+                                    }
+                                } else {
+                                    tokenStore.clear()
+                                    token = ""
+                                    statusText = "Клиентский токен удалён"
+                                    showTokenDialog = false
+                                }
+                            }) { Text("Сохранить") }
+                        },
+                        dismissButton = {
+                            Row {
+                                if (token.isNotBlank()) {
+                                    TextButton(onClick = {
+                                        tokenStore.clear()
+                                        token = ""
+                                        tokenDraft = ""
+                                        statusText = "Клиентский токен удалён"
+                                        showTokenDialog = false
+                                    }) { Text("Удалить") }
+                                }
+                                TextButton(onClick = { showTokenDialog = false }) { Text("Отмена") }
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -852,6 +904,10 @@ private class SecureTokenStore(context: Context) {
         check(prefs.edit().putString("client_token", packed).commit()) {
             "Не удалось сохранить токен"
         }
+    }
+
+    fun clear() {
+        check(prefs.edit().remove("client_token").commit()) { "Не удалось удалить токен" }
     }
 
     fun load(): String? {
