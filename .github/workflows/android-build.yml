@@ -2,6 +2,8 @@ name: Build JARVIS APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [ "main" ]
   push:
     branches: [ "main", "jarvis-supertonic-original", "feature/plum-glass-voice-ui" ]
 
