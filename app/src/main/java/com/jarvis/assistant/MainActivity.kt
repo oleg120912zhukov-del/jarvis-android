@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -54,6 +55,7 @@ import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
+import java.util.concurrent.Executors
 
 private const val BACKEND_URL = "https://jarvis-gpt-backend.onrender.com"
 private const val KEY_ALIAS = "jarvis-client-token-key"
@@ -74,6 +76,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var memoryStore: SecureMemoryStore
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
+    private lateinit var supertonicEngine: SupertonicTtsEngine
+    private val ttsExecutor = Executors.newSingleThreadExecutor()
     private var contactResults by mutableStateOf<List<PhoneContact>>(emptyList())
     private var contactStatus by mutableStateOf("Поиск доступен после разрешения на чтение контактов")
 
@@ -116,6 +120,7 @@ class MainActivity : ComponentActivity() {
         tokenStore = SecureTokenStore(this)
         historyStore = SecureChatHistoryStore(this)
         memoryStore = SecureMemoryStore(this)
+        supertonicEngine = SupertonicTtsEngine(this)
         textToSpeech = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 val languageResult = textToSpeech?.setLanguage(Locale.forLanguageTag("ru-RU"))
@@ -186,8 +191,11 @@ class MainActivity : ComponentActivity() {
                 var draft by remember { mutableStateOf("") }
                 var busy by remember { mutableStateOf(false) }
                 var voiceReplies by remember { mutableStateOf(true) }
+                var selectedSpeakerId by remember {
+                    mutableIntStateOf(getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE).getInt("speaker_id", 1))
+                }
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
-                var showTokenDialog by remember { mutableStateOf(false) }
+var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                 var tokenDraft by remember { mutableStateOf(token) }
                 val scope = rememberCoroutineScope()
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -220,7 +228,7 @@ class MainActivity : ComponentActivity() {
                                     } else first.reply
                                     messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
                                     historyStore.save(messages)
-                                    if (voiceReplies) speakAnswer(answer)
+                                    if (voiceReplies) speakAnswer(answer, selectedSpeakerId)
                                 } catch (e: Exception) {
                                     val error = e.message ?: "Не удалось связаться с сервером"
                                     messages = (updated + ChatMessage("assistant", "Ошибка: $error")).takeLast(20)
@@ -244,18 +252,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFFBDA9A4),
-                                Color(0xFF77777A),
-                                Color(0xFF354451),
-                                Color(0xFF17151A)
-                            )
-                        )
-                    )
-                ) {
+
                     Scaffold(
                         containerColor = Color.Transparent,
                         topBar = {
@@ -284,6 +281,12 @@ class MainActivity : ComponentActivity() {
                                             imageVector = if (voiceReplies) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
                                             contentDescription = "Озвучивание ответов"
                                         )
+                                    }
+                                    IconButton(onClick = {
+                                        tokenDraft = token
+                                        showTokenDialog = true
+                                    }) {
+                                        Icon(Icons.Filled.Settings, contentDescription = "Настроить подключение")
                                     }
                                     IconButton(onClick = {
                                         messages = emptyList()
@@ -762,15 +765,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun speakAnswer(text: String) {
-        if (!ttsReady || textToSpeech == null) {
-            statusText = "Голосовой движок ещё загружается или русский голос недоступен"
-            return
+    private fun speakAnswer(text: String, speakerId: Int) {
+        ttsExecutor.execute {
+            try {
+                supertonicEngine.speak(text, speakerId)
+            } catch (e: Exception) {
+                val detail = e.message ?: "неизвестная ошибка"
+                runOnUiThread {
+                    statusText = "Supertonic 3 недоступен: $detail"
+                    if (ttsReady) {
+                        textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-answer-fallback")
+                    }
+                }
+            }
         }
-        textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-answer")
     }
 
     override fun onDestroy() {
+        ttsExecutor.shutdownNow()
+        supertonicEngine.release()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
