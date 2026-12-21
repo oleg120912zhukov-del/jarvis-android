@@ -814,7 +814,6 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
     }
 
     private fun startVoiceMode() {
-        if (busy) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { statusText = "На устройстве нет сервиса распознавания речи"; return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingVoiceMode = true
@@ -833,7 +832,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
             override fun onRmsChanged(rmsdB: Float) { voiceRms = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f) }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
-            override fun onError(error: Int) { voiceMode = false; voiceRms = 0f; if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) statusText = "Ошибка распознавания ($error)" }
+            override fun onError(error: Int) { voiceMode = false; voiceRms = 0f; autoSubmitVoice = false; if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) statusText = "Ошибка распознавания ($error)" }
             override fun onPartialResults(partialResults: Bundle?) { voicePartial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty() }
             override fun onResults(results: Bundle?) { voiceMode = false; voiceRms = 0f; recognizedText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty() }
             override fun onEvent(event: Int, params: Bundle?) {}
