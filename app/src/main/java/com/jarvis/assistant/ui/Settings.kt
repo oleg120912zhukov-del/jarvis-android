@@ -1,5 +1,9 @@
 package com.jarvis.assistant.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.jarvis.assistant.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,15 +69,21 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
                     (0..4).forEach { index ->
                         androidx.compose.foundation.layout.Box(
-                            Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
-                                .background(listOf(Color(0xFF3B2850), Color(0xFF512C46), Color(0xFF263D66), Color(0xFF62406C), Color(0xFF245A57))[index])
+                            Modifier.size(48.dp, 72.dp).clip(RoundedCornerShape(12.dp))
                                 .border(3.dp, if (wallpaper == index) Color.White else Color.Transparent, RoundedCornerShape(12.dp))
                                 .clickable { wallpaper = index; UiPrefs.setWall(context, index) }
-                        )
+                        ) {
+                            Image(
+                                painter = painterResource(listOf(R.drawable.wallpaper_1, R.drawable.wallpaper_2, R.drawable.wallpaper_3, R.drawable.wallpaper_4, R.drawable.wallpaper_5)[index]),
+                                contentDescription = "Обои ${index + 1}",
+                                modifier = Modifier.fillMaxWidth().height(72.dp),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(2.dp))
-                Text("Цветовые обои-заглушки. Фото можно добавить отдельно.", color = Color(color).copy(alpha = 0.7f), fontSize = 11.sp)
+                Text("Выбери один из пяти вариантов обоев.", color = Color(color).copy(alpha = 0.7f), fontSize = 11.sp)
             }
         }
     }
