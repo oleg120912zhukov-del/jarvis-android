@@ -34,6 +34,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -124,29 +126,27 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            // JARVIS visual language adapted from the iOS 27 design system:
-            // deep grouped surfaces, crisp system blue, restrained separators,
-            // and rounded controls. Native Android controls remain accessible.
+            // Soft rose-and-graphite visual language inspired by the supplied home-screen reference.
             val scheme = darkColorScheme(
-                primary = Color(0xFF0091FF),
-                onPrimary = Color.White,
-                primaryContainer = Color(0xFF12365B),
-                onPrimaryContainer = Color(0xFFDCEBFF),
-                secondary = Color(0xFF8E8E93),
+                primary = Color(0xFFE9A0C2),
+                onPrimary = Color(0xFF211820),
+                primaryContainer = Color(0xFF513443),
+                onPrimaryContainer = Color(0xFFFFE6F0),
+                secondary = Color(0xFFB6AAB1),
                 onSecondary = Color.White,
-                secondaryContainer = Color(0xFF303038),
-                onSecondaryContainer = Color(0xFFE5E5EA),
-                background = Color(0xFF000000),
+                secondaryContainer = Color(0xFF393238),
+                onSecondaryContainer = Color(0xFFF4EAF0),
+                background = Color(0xFF17151A),
                 onBackground = Color(0xFFFFFFFF),
-                surface = Color(0xFF1C1C1E),
+                surface = Color(0xFF211F23),
                 onSurface = Color(0xFFFFFFFF),
-                surfaceVariant = Color(0xFF2C2C2E),
+                surfaceVariant = Color(0xFF302B31),
                 onSurfaceVariant = Color(0xFFAEAEB2),
-                surfaceContainer = Color(0xFF1C1C1E),
-                surfaceContainerHigh = Color(0xFF2C2C2E),
-                surfaceContainerLow = Color(0xFF141416),
-                outline = Color(0xFF38383A),
-                outlineVariant = Color(0xFF545458),
+                surfaceContainer = Color(0xFF211F23),
+                surfaceContainerHigh = Color(0xFF302B31),
+                surfaceContainerLow = Color(0xFF1B191D),
+                outline = Color(0xFF4A3C45),
+                outlineVariant = Color(0xFF66515D),
                 error = Color(0xFFFF4245)
             )
             // iOS-inspired editorial typography: clean system sans, compact tracking,
@@ -243,14 +243,26 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFFBDA9A4),
+                                Color(0xFF77777A),
+                                Color(0xFF354451),
+                                Color(0xFF17151A)
+                            )
+                        )
+                    )
+                ) {
                     Scaffold(
+                        containerColor = Color.Transparent,
                         topBar = {
                             CenterAlignedTopAppBar(
                                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                    containerColor = Color(0xE61C1C1E),
+                                    containerColor = Color(0xD9232026),
                                     titleContentColor = Color.White,
-                                    actionIconContentColor = Color(0xFF0091FF)
+                                    actionIconContentColor = Color(0xFFF0A9C9)
                                 ),
                                 title = {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -286,7 +298,7 @@ class MainActivity : ComponentActivity() {
                         bottomBar = {
                             Surface(
                                 tonalElevation = 0.dp,
-                                color = Color(0xF21C1C1E),
+                                color = Color(0xE6211F24),
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(
                                     topStart = 24.dp,
                                     topEnd = 24.dp
