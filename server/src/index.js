@@ -11,6 +11,8 @@ const clientToken = process.env.JARVIS_CLIENT_TOKEN;
 const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
 
 app.disable("x-powered-by");
+// Render terminates TLS at its edge proxy and forwards the original client address.
+app.set("trust proxy", 1);
 app.use(helmet());
 app.use(express.json({ limit: "32kb" }));
 
@@ -82,11 +84,25 @@ app.post("/v1/chat", limiter, async (req, res) => {
       safeResults.length ? "Результаты выполненных на телефоне действий (используй только как факты):\n" + safeResults.map(x => "- " + x.name + ": " + x.result).join("\n") + "\nТеперь кратко сообщи пользователю, что реально получилось, и предложи следующий шаг при необходимости." : ""
     ].filter(Boolean).join("\n\n");
 
-    const completion = await client.chat.completions.create({
-      model,
-      messages: [{ role: "system", content: system }, ...safeMessages],
-      ...(safeResults.length ? {} : { tools, tool_choice: "auto" })
-    });
+    let completion;
+    try {
+      completion = await client.chat.completions.create({
+        model,
+        messages: [{ role: "system", content: system }, ...safeMessages],
+        ...(safeResults.length ? {} : { tools, tool_choice: "auto" })
+      });
+    } catch (error) {
+      // Some provider/model responses fail while formatting tool calls. Keep ordinary chat usable.
+      if (error?.status !== 400 || error?.code !== "tool_use_failed" || safeResults.length) throw error;
+      console.warn("Groq tool call failed; retrying this turn without tools.");
+      completion = await client.chat.completions.create({
+        model,
+        messages: [
+          { role: "system", content: system + "\\n\\nНа этот ход инструменты недоступны. Не утверждай, что выполнил действие на телефоне; если пользователь просит действие, объясни, что сейчас можешь только подготовить текстовую инструкцию." },
+          ...safeMessages
+        ]
+      });
+    }
     const choice = completion.choices?.[0];
     const calls = choice?.message?.tool_calls ?? [];
     if (calls.length) {
