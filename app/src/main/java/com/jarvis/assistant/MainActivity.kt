@@ -122,17 +122,41 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            val scheme = if (android.os.Build.VERSION.SDK_INT >= 31) {
-                dynamicDarkColorScheme(this@MainActivity)
-            } else {
-                darkColorScheme(
-                    primary = Color(0xFFB8C7FA),
-                    secondary = Color(0xFFBBC7E8),
-                    background = Color(0xFF101318),
-                    surface = Color(0xFF191D24)
+            // JARVIS visual language adapted from the iOS 27 design system:
+            // deep grouped surfaces, crisp system blue, restrained separators,
+            // and rounded controls. Native Android controls remain accessible.
+            val scheme = darkColorScheme(
+                primary = Color(0xFF0091FF),
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFF12365B),
+                onPrimaryContainer = Color(0xFFDCEBFF),
+                secondary = Color(0xFF8E8E93),
+                onSecondary = Color.White,
+                secondaryContainer = Color(0xFF303038),
+                onSecondaryContainer = Color(0xFFE5E5EA),
+                background = Color(0xFF000000),
+                onBackground = Color(0xFFFFFFFF),
+                surface = Color(0xFF1C1C1E),
+                onSurface = Color(0xFFFFFFFF),
+                surfaceVariant = Color(0xFF2C2C2E),
+                onSurfaceVariant = Color(0xFFAEAEB2),
+                surfaceContainer = Color(0xFF1C1C1E),
+                surfaceContainerHigh = Color(0xFF2C2C2E),
+                surfaceContainerLow = Color(0xFF141416),
+                outline = Color(0xFF38383A),
+                outlineVariant = Color(0xFF545458),
+                error = Color(0xFFFF4245)
+            )
+            MaterialTheme(
+                colorScheme = scheme,
+                shapes = Shapes(
+                    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                    small = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                    medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    large = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
                 )
-            }
-            MaterialTheme(colorScheme = scheme) {
+            ) {
                 var messages by remember { mutableStateOf(historyStore.load()) }
                 var memories by remember { mutableStateOf(memoryStore.load()) }
                 var draft by remember { mutableStateOf("") }
@@ -200,6 +224,11 @@ class MainActivity : ComponentActivity() {
                     Scaffold(
                         topBar = {
                             CenterAlignedTopAppBar(
+                                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                                    containerColor = Color(0xE61C1C1E),
+                                    titleContentColor = Color.White,
+                                    actionIconContentColor = Color(0xFF0091FF)
+                                ),
                                 title = {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("JARVIS", style = MaterialTheme.typography.titleLarge)
@@ -233,8 +262,12 @@ class MainActivity : ComponentActivity() {
                         },
                         bottomBar = {
                             Surface(
-                                tonalElevation = 3.dp,
-                                color = MaterialTheme.colorScheme.surface
+                                tonalElevation = 0.dp,
+                                color = Color(0xF21C1C1E),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                    topStart = 24.dp,
+                                    topEnd = 24.dp
+                                )
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
