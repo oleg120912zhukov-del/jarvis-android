@@ -1,10 +1,15 @@
 package com.jarvis.assistant.ui
 
+import com.jarvis.assistant.R
+
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -51,12 +56,17 @@ fun GlassSurface(
 
 @Composable
 fun Wallpaper(index: Int, modifier: Modifier = Modifier) {
-    val palettes = listOf(
-        listOf(Color(0xFF171522), Color(0xFF3B2850), Color(0xFF161A32)),
-        listOf(Color(0xFF17151A), Color(0xFF512C46), Color(0xFF201D38)),
-        listOf(Color(0xFF101D2B), Color(0xFF263D66), Color(0xFF19152E)),
-        listOf(Color(0xFF25172C), Color(0xFF62406C), Color(0xFF19172B)),
-        listOf(Color(0xFF102722), Color(0xFF245A57), Color(0xFF171A2A))
+    val wallpapers = listOf(
+        R.drawable.wallpaper_1,
+        R.drawable.wallpaper_2,
+        R.drawable.wallpaper_3,
+        R.drawable.wallpaper_4,
+        R.drawable.wallpaper_5
     )
-    Box(modifier.fillMaxSize().background(Brush.linearGradient(palettes[index.coerceIn(0, 4)])))
+    Image(
+        painter = painterResource(wallpapers[index.coerceIn(0, wallpapers.lastIndex)]),
+        contentDescription = "Обои JARVIS",
+        modifier = modifier.fillMaxSize(),
+        contentScale = ContentScale.Crop
+    )
 }
