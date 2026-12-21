@@ -62,12 +62,12 @@ internal class SupertonicTtsEngine(private val context: Context) {
     }
 
     @Synchronized
-    fun speak(text: String, speakerId: Int) {
+    fun speak(text: String, speakerId: Int, speed: Float = 1.0f) {
         require(speakerId in listOf(1, 7, 8)) { "Неизвестный голос JARVIS" }
         val engine = getTts()
         val generation = GenerationConfig().apply {
             setSid(speakerId)
-            setSpeed(1.0f)
+            setSpeed(speed.coerceIn(0.5f, 2.0f))
             setNumSteps(8)
             setExtra(mapOf("lang" to "ru"))
         }

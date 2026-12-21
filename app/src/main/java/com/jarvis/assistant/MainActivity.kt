@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import java.util.Locale
@@ -34,6 +35,13 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.jarvis.assistant.ui.GlassSurface
+import com.jarvis.assistant.ui.SettingsScreen
+import com.jarvis.assistant.ui.UiPrefs
+import com.jarvis.assistant.ui.VoiceModeScreen
+import com.jarvis.assistant.ui.Wallpaper
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.background
@@ -76,6 +84,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var memoryStore: SecureMemoryStore
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
+    private var voiceMode by mutableStateOf(false)
+    private var voiceRms by mutableFloatStateOf(0f)
+    private var voicePartial by mutableStateOf("")
+    private var avatarSpeaking by mutableStateOf(false)
+    private var showSettings by mutableStateOf(false)
+    private var recognizer: SpeechRecognizer? = null
+    private var pendingVoiceMode = false
+    private var autoSubmitVoice = false
     private lateinit var supertonicEngine: SupertonicTtsEngine
     private val ttsExecutor = Executors.newSingleThreadExecutor()
     private var contactResults by mutableStateOf<List<PhoneContact>>(emptyList())
@@ -86,7 +102,7 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         if (granted && pendingVoiceStart) {
             pendingVoiceStart = false
-            launchSpeechRecognition()
+            if (pendingVoiceMode) { pendingVoiceMode = false; startVoiceMode() } else launchSpeechRecognition()
         } else if (!granted) {
             pendingAssistantVoiceSubmit = false
             statusText = "Для голосового ввода нужен доступ к микрофону"
@@ -244,8 +260,8 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                     val spoken = recognizedText.trim()
                     if (spoken.isNotBlank()) {
                         recognizedText = ""
-                        draft = spoken
-                        if (pendingAssistantVoiceSubmit) {
+                        if (autoSubmitVoice || pendingAssistantVoiceSubmit) {
+                            autoSubmitVoice = false
                             pendingAssistantVoiceSubmit = false
                             submitMessage(spoken)
                         }
@@ -253,12 +269,14 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                 }
 
 
+                    Box(Modifier.fillMaxSize()) {
+                    Wallpaper(UiPrefs.wall(this@MainActivity))
                     Scaffold(
                         containerColor = Color.Transparent,
                         topBar = {
                             CenterAlignedTopAppBar(
                                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                    containerColor = Color(0xA8322C35),
+                                    containerColor = Color.Transparent,
                                     titleContentColor = Color(0xFFFFEAF2),
                                     actionIconContentColor = Color(0xFFF0A9C9)
                                 ),
@@ -282,11 +300,8 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                                             contentDescription = "Озвучивание ответов"
                                         )
                                     }
-                                    IconButton(onClick = {
-                                        tokenDraft = token
-                                        showTokenDialog = true
-                                    }) {
-                                        Icon(Icons.Filled.Settings, contentDescription = "Настроить подключение")
+                                    IconButton(onClick = { showSettings = true }) {
+                                        Icon(Icons.Filled.Settings, contentDescription = "Настройки интерфейса")
                                     }
                                     IconButton(onClick = {
                                         messages = emptyList()
@@ -303,7 +318,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                             Surface(
                                 tonalElevation = 0.dp,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66F4C8DC)),
-                                color = Color(0xA82A252D),
+                                color = Color(0x33FFFFFF),
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(
                                     topStart = 32.dp,
                                     topEnd = 32.dp
@@ -315,10 +330,10 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     IconButton(
-                                        onClick = { requestVoiceInput() },
+                                        onClick = { startVoiceMode() },
                                         enabled = !busy
                                     ) {
-                                        Icon(Icons.Filled.Mic, contentDescription = "Голосовой ввод")
+                                        Icon(Icons.Filled.Mic, contentDescription = "Голосовой ввод", tint = Color(UiPrefs.textColor(this@MainActivity)))
                                     }
                                     OutlinedTextField(
                                         value = draft,
@@ -388,17 +403,9 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = if (message.role == "user") Arrangement.End else Arrangement.Start
                                 ) {
-                                    Surface(
-                                        color = if (message.role == "user") MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = if (message.role == "user") MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                        shape = MaterialTheme.shapes.extraLarge,
-                                        modifier = Modifier.widthIn(max = 340.dp).border(1.dp, Color(0x55F4C8DC), MaterialTheme.shapes.extraLarge)
-                                    ) {
-                                        Text(
-                                            message.content,
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
+                                    GlassSurface(Modifier.widthIn(max = 340.dp), corner = 26.dp, alpha = if (message.role == "user") 0.42f else 0.22f) {
+                                        Text(message.content, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                            style = MaterialTheme.typography.bodyLarge, color = Color(UiPrefs.textColor(this@MainActivity)))
                                     }
                                 }
                             }
@@ -412,6 +419,19 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                             }
                         }
                     }
+                    }
+                if (voiceMode) {
+                    Dialog(onDismissRequest = { stopVoice() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                        VoiceModeScreen(UiPrefs.wall(this@MainActivity), voiceRms, avatarSpeaking || voiceRms > 0.12f, voicePartial) { stopVoice() }
+                    }
+                }
+                if (showSettings) {
+                    Dialog(onDismissRequest = { showSettings = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Color(0xE60A0A12))) {
+                            SettingsScreen { showSettings = false }
+                        }
+                    }
+                }
                 if (showTokenDialog) {
                     AlertDialog(
                         onDismissRequest = { showTokenDialog = false },
@@ -765,28 +785,69 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
     }
 
     private fun speakAnswer(text: String, speakerId: Int) {
+        avatarSpeaking = true
         ttsExecutor.execute {
-            try {
-                supertonicEngine.speak(text, speakerId)
-            } catch (e: Exception) {
+            try { supertonicEngine.speak(text, speakerId, UiPrefs.ttsSpeed(this)) }
+            catch (e: Exception) {
                 val detail = e.message ?: "неизвестная ошибка"
                 runOnUiThread {
                     statusText = "Supertonic 3 недоступен: $detail"
                     if (ttsReady) {
+                        textToSpeech?.setSpeechRate(UiPrefs.ttsSpeed(this))
                         textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-answer-fallback")
                     }
                 }
-            }
+            } finally { runOnUiThread { avatarSpeaking = false } }
         }
     }
 
     override fun onDestroy() {
+        stopVoice()
+        recognizer?.destroy()
+        recognizer = null
         ttsExecutor.shutdownNow()
         supertonicEngine.release()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
         super.onDestroy()
+    }
+
+    private fun startVoiceMode() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { statusText = "На устройстве нет сервиса распознавания речи"; return }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingVoiceMode = true
+            pendingVoiceStart = true
+            audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        autoSubmitVoice = true
+        voiceMode = true
+        voicePartial = ""
+        voiceRms = 0f
+        val sr = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
+        sr.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { statusText = "Слушаю…" }
+            override fun onBeginningOfSpeech() { voicePartial = "" }
+            override fun onRmsChanged(rmsdB: Float) { voiceRms = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f) }
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(error: Int) { voiceMode = false; voiceRms = 0f; autoSubmitVoice = false; if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) statusText = "Ошибка распознавания ($error)" }
+            override fun onPartialResults(partialResults: Bundle?) { voicePartial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty() }
+            override fun onResults(results: Bundle?) { voiceMode = false; voiceRms = 0f; recognizedText = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty() }
+            override fun onEvent(event: Int, params: Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        }
+        try { sr.startListening(intent) } catch (e: Exception) { voiceMode = false; autoSubmitVoice = false; statusText = "Не удалось запустить микрофон: ${e.message ?: "ошибка"}" }
+    }
+
+    private fun stopVoice() {
+        try { recognizer?.cancel() } catch (_: Exception) {}
+        voiceMode = false; autoSubmitVoice = false; voiceRms = 0f; voicePartial = ""
     }
 
     private fun requestVoiceInput(fromAssistant: Boolean = false) {
