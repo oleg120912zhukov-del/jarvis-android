@@ -139,6 +139,8 @@ class MainActivity : ComponentActivity() {
                 var busy by remember { mutableStateOf(false) }
                 var voiceReplies by remember { mutableStateOf(true) }
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
+                var showTokenDialog by remember { mutableStateOf(false) }
+                var tokenDraft by remember { mutableStateOf(token) }
                 val scope = rememberCoroutineScope()
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
                 val submitMessage: (String) -> Unit = { raw ->
@@ -209,6 +211,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 actions = {
+                                    TextButton(onClick = { tokenDraft = token; showTokenDialog = true }) {
+                                        Text(if (token.isBlank()) "Добавить ключ" else "Ключ API")
+                                    }
                                     IconButton(onClick = { voiceReplies = !voiceReplies }) {
                                         Icon(
                                             imageVector = if (voiceReplies) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
@@ -334,6 +339,59 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+                if (showTokenDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showTokenDialog = false },
+                        title = { Text("Клиентский токен JARVIS") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Вставь токен сервера. Он будет сохранён в защищённом хранилище телефона.")
+                                OutlinedTextField(
+                                    value = tokenDraft,
+                                    onValueChange = { tokenDraft = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("API-ключ / токен") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation()
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val value = tokenDraft.trim()
+                                if (value.isNotEmpty()) {
+                                    try {
+                                        tokenStore.save(value)
+                                        token = value
+                                        statusText = "Клиентский токен сохранён"
+                                        showTokenDialog = false
+                                    } catch (e: Exception) {
+                                        statusText = e.message ?: "Не удалось сохранить токен"
+                                    }
+                                } else {
+                                    tokenStore.clear()
+                                    token = ""
+                                    statusText = "Клиентский токен удалён"
+                                    showTokenDialog = false
+                                }
+                            }) { Text("Сохранить") }
+                        },
+                        dismissButton = {
+                            Row {
+                                if (token.isNotBlank()) {
+                                    TextButton(onClick = {
+                                        tokenStore.clear()
+                                        token = ""
+                                        tokenDraft = ""
+                                        statusText = "Клиентский токен удалён"
+                                        showTokenDialog = false
+                                    }) { Text("Удалить") }
+                                }
+                                TextButton(onClick = { showTokenDialog = false }) { Text("Отмена") }
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -763,6 +821,10 @@ private class SecureTokenStore(context: Context) {
         check(prefs.edit().putString("client_token", packed).commit()) {
             "Не удалось сохранить токен"
         }
+    }
+
+    fun clear() {
+        check(prefs.edit().remove("client_token").commit()) { "Не удалось удалить токен" }
     }
 
     fun load(): String? {
