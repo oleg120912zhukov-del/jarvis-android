@@ -217,7 +217,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                                     val raw = localLlmEngine.reply(updated.map { it.role to it.content })
                                     val parsed = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
                                     val toolName = parsed.optString("tool")
-                                    val allowedLocalTools = setOf("launch_installed_app", "open_settings", "media_volume", "search_youtube", "prepare_message_share", "prepare_telegram_message", "prepare_whatsapp_message", "search_contacts", "open_contact_dialer")
+                                    val allowedLocalTools = setOf("launch_installed_app", "open_settings", "media_volume", "search_youtube", "prepare_message_share", "prepare_telegram_message", "prepare_whatsapp_message", "search_contacts", "open_contact_dialer", "read_screen")
                                     val answer = if (toolName in allowedLocalTools) {
                                         val args = parsed.optJSONObject("arguments") ?: JSONObject()
                                         "Результат: " + executeAgentTool(toolName, args)
@@ -303,7 +303,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                                 actions = {
                                     TextButton(onClick = {
                                         val modelFile = LocalModelDownload.modelFile(this@MainActivity)
-                                        if (!modelFile.isFile || modelFile.length() < 100_000_000L) {
+                                        if (!modelFile.isFile || modelFile.length() < 450_000_000L) {
                                             try {
                                                 LocalModelDownload.start(this@MainActivity)
                                                 statusText = "Загружается Qwen 0.5B (~491 МБ). После загрузки нажми сюда ещё раз."
@@ -316,7 +316,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                                             statusText = if (localMode) "Локальный ИИ включён — запросы не отправляются в облако" else "Облачный режим JARVIS"
                                         }
                                     }) {
-                                        val ready = LocalModelDownload.modelFile(this@MainActivity).let { it.isFile && it.length() > 100_000_000L }
+                                        val ready = LocalModelDownload.modelFile(this@MainActivity).let { it.isFile && it.length() > 450_000_000L }
                                         Text(if (!ready) "Скачать модель" else if (localMode) "Локально ✓" else "Локальный ИИ")
                                     }
                                     TextButton(onClick = { tokenDraft = token; showTokenDialog = true }) {
@@ -586,6 +586,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                         "display" -> Settings.ACTION_DISPLAY_SETTINGS
                         "sound" -> Settings.ACTION_SOUND_SETTINGS
                         "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+                        "accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
                         else -> return "Отказ: неизвестный раздел настроек."
                     }
                     openSystemSettings(action)
@@ -661,6 +662,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                         }
                     }
                 }
+                "read_screen" -> JarvisAccessibilityService.readCurrentScreen()
                 else -> "Действие отклонено: неизвестный инструмент."
             }
         } catch (e: SecurityException) {
