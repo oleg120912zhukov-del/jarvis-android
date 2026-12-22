@@ -1,0 +1,3 @@
+<resources>
+    <string name="jarvis_accessibility_description">JARVIS читает видимый текст на экране только по явной просьбе пользователя. Служба не нажимает кнопки, не вводит текст и не сохраняет содержимое экрана.</string>
+</resources>
