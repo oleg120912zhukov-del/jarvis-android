@@ -28,6 +28,7 @@ android {
 
     defaultConfig {
         applicationId = "com.jarvis.assistant"
+        ndk { abiFilters += listOf("arm64-v8a") }
         minSdk = 26
         targetSdk = 35
         versionCode = 9
@@ -76,6 +77,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
+    implementation("dev.ffmpegkit-maintained:llama-android:0.1.1")
     implementation("org.apache.commons:commons-compress:1.27.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
     private lateinit var supertonicEngine: SupertonicTtsEngine
+    private lateinit var localLlmEngine: LocalLlmEngine
     private val ttsExecutor = Executors.newSingleThreadExecutor()
     private var contactResults by mutableStateOf<List<PhoneContact>>(emptyList())
     private var contactStatus by mutableStateOf("Поиск доступен после разрешения на чтение контактов")
@@ -121,6 +122,7 @@ class MainActivity : ComponentActivity() {
         historyStore = SecureChatHistoryStore(this)
         memoryStore = SecureMemoryStore(this)
         supertonicEngine = SupertonicTtsEngine(this)
+        localLlmEngine = LocalLlmEngine(this)
         textToSpeech = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 val languageResult = textToSpeech?.setLanguage(Locale.forLanguageTag("ru-RU"))
@@ -195,6 +197,7 @@ class MainActivity : ComponentActivity() {
                     mutableIntStateOf(getSharedPreferences("jarvis_voice_settings", MODE_PRIVATE).getInt("speaker_id", 1))
                 }
                 var token by remember { mutableStateOf(tokenStore.load().orEmpty()) }
+                var localMode by remember { mutableStateOf(getSharedPreferences("jarvis_local_ai", MODE_PRIVATE).getBoolean("local_mode", false)) }
 var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                 var tokenDraft by remember { mutableStateOf(token) }
                 val scope = rememberCoroutineScope()
@@ -207,7 +210,32 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                         val updated = (messages + userMessage).takeLast(20)
                         messages = updated
                         historyStore.save(updated)
-                        if (token.isBlank()) {
+                        if (localMode) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val raw = localLlmEngine.reply(updated.map { it.role to it.content })
+                                    val parsed = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+                                    val toolName = parsed.optString("tool")
+                                    val allowedLocalTools = setOf("launch_installed_app", "open_settings", "media_volume", "search_youtube", "prepare_message_share", "prepare_telegram_message", "prepare_whatsapp_message", "search_contacts", "open_contact_dialer", "read_screen")
+                                    val answer = if (toolName in allowedLocalTools) {
+                                        val args = parsed.optJSONObject("arguments") ?: JSONObject()
+                                        "Результат: " + executeAgentTool(toolName, args)
+                                    } else {
+                                        parsed.optString("reply").takeIf { it.isNotBlank() } ?: raw
+                                    }
+                                    messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
+                                    historyStore.save(messages)
+                                    if (voiceReplies) speakAnswer(answer, selectedSpeakerId)
+                                } catch (e: Exception) {
+                                    val error = e.message ?: "Ошибка локальной модели"
+                                    messages = (updated + ChatMessage("assistant", "Ошибка локального ИИ: " + error)).takeLast(20)
+                                    historyStore.save(messages)
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        } else if (token.isBlank()) {
                             val warning = "Подключение JARVIS не настроено. Нужен клиентский токен сервера; он хранится только в защищённом хранилище телефона."
                             messages = (updated + ChatMessage("assistant", warning)).takeLast(20)
                             historyStore.save(messages)
@@ -273,6 +301,24 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                                     }
                                 },
                                 actions = {
+                                    TextButton(onClick = {
+                                        val modelFile = LocalModelDownload.modelFile(this@MainActivity)
+                                        if (!modelFile.isFile || modelFile.length() < 450_000_000L) {
+                                            try {
+                                                LocalModelDownload.start(this@MainActivity)
+                                                statusText = "Загружается Qwen 0.5B (~491 МБ). После загрузки нажми сюда ещё раз."
+                                            } catch (e: Exception) {
+                                                statusText = "Не удалось начать загрузку модели"
+                                            }
+                                        } else {
+                                            localMode = !localMode
+                                            getSharedPreferences("jarvis_local_ai", MODE_PRIVATE).edit().putBoolean("local_mode", localMode).apply()
+                                            statusText = if (localMode) "Локальный ИИ включён — запросы не отправляются в облако" else "Облачный режим JARVIS"
+                                        }
+                                    }) {
+                                        val ready = LocalModelDownload.modelFile(this@MainActivity).let { it.isFile && it.length() > 450_000_000L }
+                                        Text(if (!ready) "Скачать модель" else if (localMode) "Локально ✓" else "Локальный ИИ")
+                                    }
                                     TextButton(onClick = { tokenDraft = token; showTokenDialog = true }) {
                                         Text(if (token.isBlank()) "Добавить ключ" else "Ключ API")
                                     }
@@ -540,6 +586,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                         "display" -> Settings.ACTION_DISPLAY_SETTINGS
                         "sound" -> Settings.ACTION_SOUND_SETTINGS
                         "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+                        "accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
                         else -> return "Отказ: неизвестный раздел настроек."
                     }
                     openSystemSettings(action)
@@ -615,6 +662,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                         }
                     }
                 }
+                "read_screen" -> JarvisAccessibilityService.readCurrentScreen()
                 else -> "Действие отклонено: неизвестный инструмент."
             }
         } catch (e: SecurityException) {
@@ -782,6 +830,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
 
     override fun onDestroy() {
         ttsExecutor.shutdownNow()
+        localLlmEngine.release()
         supertonicEngine.release()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
@@ -833,6 +882,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
             pendingAssistantVoiceSubmit = false
         }
     }
+
 
     companion object {
         const val ACTION_ASSISTANT_LAUNCH = "com.jarvis.assistant.action.ASSISTANT_LAUNCH"
