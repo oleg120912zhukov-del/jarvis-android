@@ -43,7 +43,7 @@ internal class LocalLlmEngine(context: Context) {
             prepare_message_share: {"message":"текст"}
             prepare_telegram_message: {"message":"текст"}
             prepare_whatsapp_message: {"message":"текст"}
-            search_contacts: {"query":"имя"}
+            read_screen: {} — прочитать доступный текст текущего экрана (не читает поля ввода и пароли).\n            search_contacts: {"query":"имя"}
             open_contact_dialer: {"query":"имя"}
             Для обычного вопроса верни только JSON: {"reply":"ответ"}.
             Не выдумывай результат действия. Не утверждай, что действие выполнено до результата инструмента.
