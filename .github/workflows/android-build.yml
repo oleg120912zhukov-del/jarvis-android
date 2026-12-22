@@ -3,7 +3,7 @@ name: Build JARVIS APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "jarvis-supertonic-original" ]
+    branches: [ "main", "jarvis-supertonic-original", "integration/free-local-ai-and-phone-actions" ]
 
 permissions:
   contents: read
