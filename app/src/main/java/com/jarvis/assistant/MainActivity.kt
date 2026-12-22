@@ -830,6 +830,7 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
 
     override fun onDestroy() {
         ttsExecutor.shutdownNow()
+        localLlmEngine.release()
         supertonicEngine.release()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
@@ -882,13 +883,6 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
         }
     }
 
-    override fun onDestroy() {
-        localLlmEngine.release()
-        supertonicEngine.release()
-        textToSpeech?.shutdown()
-        ttsExecutor.shutdown()
-        super.onDestroy()
-    }
 
     companion object {
         const val ACTION_ASSISTANT_LAUNCH = "com.jarvis.assistant.action.ASSISTANT_LAUNCH"
