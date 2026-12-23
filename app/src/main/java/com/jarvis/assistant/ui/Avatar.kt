@@ -22,7 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier.Modifier
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -75,25 +75,16 @@ fun PlumAvatar(
         expressionSeq++
         expression = when (activity) {
             MascotActivity.SPEAKING -> MascotExpression(
-                emotion = MascotEmotion.HAPPY,
-                intensity = 0.70f,
-                gaze = MascotGaze.USER,
-                gesture = MascotGesture.NONE,
-                seq = expressionSeq
+                emotion = MascotEmotion.HAPPY, intensity = 0.70f,
+                gaze = MascotGaze.USER, gesture = MascotGesture.NONE, seq = expressionSeq
             )
             MascotActivity.LISTENING -> MascotExpression(
-                emotion = MascotEmotion.NEUTRAL,
-                intensity = 0.55f,
-                gaze = MascotGaze.USER,
-                gesture = MascotGesture.NONE,
-                seq = expressionSeq
+                emotion = MascotEmotion.NEUTRAL, intensity = 0.55f,
+                gaze = MascotGaze.USER, gesture = MascotGesture.NONE, seq = expressionSeq
             )
             else -> MascotExpression(
-                emotion = MascotEmotion.NEUTRAL,
-                intensity = 0.55f,
-                gaze = MascotGaze.CENTER,
-                gesture = MascotGesture.NONE,
-                seq = expressionSeq
+                emotion = MascotEmotion.NEUTRAL, intensity = 0.55f,
+                gaze = MascotGaze.CENTER, gesture = MascotGesture.NONE, seq = expressionSeq
             )
         }
     }
@@ -110,23 +101,15 @@ fun PlumAvatar(
     var pokeIndex by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(expressionSeq) {
-        val emo = expression.emotion
-        val gest = expression.gesture
-        if (emo == MascotEmotion.NEUTRAL && gest == MascotGesture.NONE) return@LaunchedEffect
+        if (expression.emotion == MascotEmotion.NEUTRAL && expression.gesture == MascotGesture.NONE) return@LaunchedEffect
         delay(3800L)
-        while (activity == MascotActivity.SPEAKING) {
-            delay(600L)
-        }
+        while (activity == MascotActivity.SPEAKING) delay(600L)
         if (expression.seq == expressionSeq &&
-            (expression.emotion != MascotEmotion.NEUTRAL || expression.gesture != MascotGesture.NONE)
-        ) {
+            (expression.emotion != MascotEmotion.NEUTRAL || expression.gesture != MascotGesture.NONE)) {
             expressionSeq++
             expression = MascotExpression(
-                emotion = MascotEmotion.NEUTRAL,
-                intensity = 0.55f,
-                gaze = MascotGaze.USER,
-                gesture = MascotGesture.NONE,
-                seq = expressionSeq
+                emotion = MascotEmotion.NEUTRAL, intensity = 0.55f,
+                gaze = MascotGaze.USER, gesture = MascotGesture.NONE, seq = expressionSeq
             )
         }
     }
@@ -148,11 +131,8 @@ fun PlumAvatar(
             pokeIndex++
             expressionSeq++
             expression = MascotExpression(
-                emotion = emo,
-                intensity = intens,
-                gaze = MascotGaze.USER,
-                gesture = gest,
-                seq = expressionSeq
+                emotion = emo, intensity = intens,
+                gaze = MascotGaze.USER, gesture = gest, seq = expressionSeq
             )
         }
     )
@@ -172,14 +152,12 @@ fun VoiceModeScreen(
     Box(Modifier.fillMaxSize().background(Color(0xE6080A14))) {
         Wallpaper(wall, Modifier.alpha(0.28f))
         Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0x334264F0), Color(0x18081440), Color(0xF0000008)),
-                        radius = 1100f
-                    )
+            Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    listOf(Color(0x334264F0), Color(0x18081440), Color(0xF0000008)),
+                    radius = 1100f
                 )
+            )
         )
         Column(
             Modifier.fillMaxSize().padding(horizontal = 24.dp),
@@ -199,15 +177,10 @@ fun VoiceModeScreen(
             )
             Spacer(Modifier.height(20.dp))
             Box(
-                Modifier
-                    .fillMaxWidth(0.88f)
-                    .clip(RoundedCornerShape(22.dp))
+                Modifier.fillMaxWidth(0.88f).clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.18f),
-                                Color.White.copy(alpha = 0.08f)
-                            )
+                            listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.08f))
                         )
                     )
                     .padding(horizontal = 18.dp, vertical = 14.dp),
