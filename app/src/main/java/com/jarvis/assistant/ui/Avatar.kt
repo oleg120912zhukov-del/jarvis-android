@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.Modifier.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -37,13 +38,6 @@ import com.jarvis.assistant.ui.kumo.MascotGaze
 import com.jarvis.assistant.ui.kumo.MascotGesture
 import kotlinx.coroutines.delay
 
-/**
- * Exact Kumo call pattern from Expressive Launcher AssistantOverlay + AssistantController:
- * - stable expression (not amplitude-driven)
- * - voiceLevelProvider for mic reaction
- * - onPoke cycles the same 5 reactions
- * - scheduleEmotionDecay(3800) returns to NEUTRAL (was missing → SPIN/EXCITED stuck)
- */
 @Composable
 fun PlumAvatar(
     modifier: Modifier = Modifier,
@@ -61,7 +55,6 @@ fun PlumAvatar(
         else -> MascotActivity.IDLE
     }
 
-    // expressionSeq mirrors AssistantController.expressionSeq
     var expressionSeq by remember { mutableIntStateOf(0) }
     var expression by remember {
         mutableStateOf(
@@ -75,7 +68,6 @@ fun PlumAvatar(
         )
     }
 
-    // Keep base activity expression when not in a poke/decay window
     LaunchedEffect(activity) {
         if (expression.gesture != MascotGesture.NONE && expression.emotion != MascotEmotion.NEUTRAL) {
             return@LaunchedEffect
@@ -106,7 +98,6 @@ fun PlumAvatar(
         }
     }
 
-    // Exact poke cycle from AssistantController.pokeMascot()
     val pokeCycle = remember {
         listOf(
             Triple(MascotEmotion.HAPPY, MascotGesture.BOUNCE, 0.85f),
@@ -118,7 +109,6 @@ fun PlumAvatar(
     }
     var pokeIndex by remember { mutableIntStateOf(0) }
 
-    // scheduleEmotionDecay(3800) — exact behaviour from AssistantController
     LaunchedEffect(expressionSeq) {
         val emo = expression.emotion
         val gest = expression.gesture
@@ -176,6 +166,7 @@ fun VoiceModeScreen(
     partial: String,
     continuous: Boolean = true,
     statusLine: String = "",
+    onInterrupt: () -> Unit = {},
     onExit: () -> Unit
 ) {
     Box(Modifier.fillMaxSize().background(Color(0xE6080A14))) {
@@ -234,9 +225,19 @@ fun VoiceModeScreen(
                     fontSize = 16.sp
                 )
             }
-            Spacer(Modifier.height(14.dp))
-            TextButton(onClick = onExit) {
-                Text("Закрыть", color = Color(0xFFA7D4FF), fontSize = 15.sp)
+            Spacer(Modifier.height(18.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (speaking) {
+                    TextButton(onClick = onInterrupt) {
+                        Text("Прервать", color = Color(0xFFFF8AA1), fontSize = 15.sp)
+                    }
+                }
+                TextButton(onClick = onExit) {
+                    Text("Завершить", color = Color(0xFFA7D4FF), fontSize = 15.sp)
+                }
             }
         }
     }
