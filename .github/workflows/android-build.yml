@@ -27,6 +27,7 @@ jobs:
             echo "restored MainActivity from e137"
           fi
           python3 scripts/apply_voice_fix.py
+          python3 scripts/apply_ui_fix.py
 
       - name: Restore persistent signing key
         env:

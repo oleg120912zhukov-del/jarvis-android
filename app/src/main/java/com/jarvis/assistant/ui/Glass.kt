@@ -16,7 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -34,22 +34,50 @@ object UiPrefs {
     fun setWall(context: Context, value: Int) = prefs(context).edit().putInt("wall", value.coerceIn(0, 4)).apply()
 }
 
+/**
+ * Liquid-glass surface: soft translucent fill, dual-edge highlight,
+ * no hard rectangular shadow artifacts.
+ */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
     corner: Dp = 28.dp,
-    alpha: Float = 0.32f,
+    alpha: Float = 0.28f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(corner)
     Box(
-        modifier.shadow(14.dp, shape, clip = false)
+        modifier
+            .clip(shape)
             .background(
-                Brush.linearGradient(listOf(Color.White.copy(alpha), Color.White.copy(alpha * 0.35f))),
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = (alpha + 0.12f).coerceAtMost(0.55f)),
+                        Color.White.copy(alpha = alpha * 0.55f),
+                        Color.White.copy(alpha = alpha * 0.25f)
+                    )
+                ),
                 shape
             )
-            .border(1.dp, Color.White.copy(alpha = 0.42f), shape)
-            .clip(shape),
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.55f),
+                        Color.White.copy(alpha = 0.12f),
+                        Color.White.copy(alpha = 0.28f)
+                    )
+                ),
+                shape = shape
+            )
+            .drawBehind {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
+                        endY = size.height * 0.45f
+                    )
+                )
+            },
         content = content
     )
 }
