@@ -28,6 +28,7 @@ jobs:
           fi
           python3 scripts/apply_voice_fix.py
           python3 scripts/apply_ui_fix.py
+          python3 scripts/fetch_kumo.py
 
       - name: Restore persistent signing key
         env:
