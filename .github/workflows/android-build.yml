@@ -80,20 +80,21 @@ jobs:
 
       - name: Build signed APKs
         env:
+          JARVIS_KEYSTORE_PATH: ${{ runner.temp }}/jarvis-signing/jarvis-upload-key.jks
           JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
           JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
           JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
-        run: |
-          test -n "$JARVIS_KEYSTORE_PASSWORD"
-          test -n "$JARVIS_KEY_ALIAS"
-          test -n "$JARVIS_KEY_PASSWORD"
-          export JARVIS_KEYSTORE_FILE="$RUNNER_TEMP/jarvis-signing/jarvis-upload-key.jks"
-          gradle :app:assembleDebug :app:assembleRelease --no-daemon
+        run: gradle assembleDebug assembleRelease
 
-      - name: Upload signed APKs
+      - name: Verify APK signatures
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-signed-release
-          path: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
