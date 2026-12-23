@@ -302,13 +302,16 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                                 },
                                 actions = {
                                     TextButton(onClick = {
-                                        val modelFile = LocalModelDownload.modelFile(this@MainActivity)
-                                        if (!modelFile.isFile || modelFile.length() < 450_000_000L) {
-                                            try {
-                                                LocalModelDownload.start(this@MainActivity)
-                                                statusText = "Загружается Qwen 0.5B (~491 МБ). После загрузки нажми сюда ещё раз."
-                                            } catch (e: Exception) {
-                                                statusText = "Не удалось начать загрузку модели"
+                                        if (!LocalModelDownload.isReady(this@MainActivity)) {
+                                            if (LocalModelDownload.isDownloading(this@MainActivity)) {
+                                                statusText = "Qwen 0.5B ещё загружается. Дождись уведомления Android о завершении."
+                                            } else {
+                                                try {
+                                                    LocalModelDownload.start(this@MainActivity)
+                                                    statusText = "Началась загрузка Qwen 0.5B (~491 МБ). Она продолжится в фоне."
+                                                } catch (e: Exception) {
+                                                    statusText = e.message ?: "Не удалось начать загрузку модели"
+                                                }
                                             }
                                         } else {
                                             localMode = !localMode
@@ -316,8 +319,9 @@ var showTokenDialog by remember { mutableStateOf(token.isBlank()) }
                                             statusText = if (localMode) "Локальный ИИ включён — запросы не отправляются в облако" else "Облачный режим JARVIS"
                                         }
                                     }) {
-                                        val ready = LocalModelDownload.modelFile(this@MainActivity).let { it.isFile && it.length() > 450_000_000L }
-                                        Text(if (!ready) "Скачать модель" else if (localMode) "Локально ✓" else "Локальный ИИ")
+                                        val ready = LocalModelDownload.isReady(this@MainActivity)
+                                        val downloading = LocalModelDownload.isDownloading(this@MainActivity)
+                                        Text(if (downloading) "Загрузка…" else if (!ready) "Скачать модель" else if (localMode) "Локально ✓" else "Локальный ИИ")
                                     }
                                     TextButton(onClick = { tokenDraft = token; showTokenDialog = true }) {
                                         Text(if (token.isBlank()) "Добавить ключ" else "Ключ API")
