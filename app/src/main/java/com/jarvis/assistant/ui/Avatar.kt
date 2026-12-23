@@ -14,6 +14,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -30,7 +35,10 @@ import com.jarvis.assistant.ui.kumo.MascotExpression
 import com.jarvis.assistant.ui.kumo.MascotGaze
 import com.jarvis.assistant.ui.kumo.MascotGesture
 
-/** Live avatar: exact Kumo mascot from Expressive Launcher (MIT). */
+/**
+ * Wrapper around exact Kumo MascotCharacter (Expressive Launcher, MIT).
+ * Call pattern matches AssistantOverlay: stable expression, voiceLevelProvider, onPoke.
+ */
 @Composable
 fun PlumAvatar(
     modifier: Modifier = Modifier,
@@ -39,34 +47,95 @@ fun PlumAvatar(
     listening: Boolean = false,
     mood: String = "idle"
 ) {
+    // Hold latest amplitude for voiceLevelProvider without recomposing expression every frame
+    val ampState = remember { mutableStateOf(0f) }
+    ampState.value = amplitude.coerceIn(0f, 1f)
+
     val activity = when {
         speaking -> MascotActivity.SPEAKING
         listening -> MascotActivity.LISTENING
         else -> MascotActivity.IDLE
     }
-    val emotion = when (mood) {
-        "happy" -> MascotEmotion.HAPPY
-        "speak" -> MascotEmotion.FOCUSED
-        "listen" -> MascotEmotion.CURIOUS
-        else -> MascotEmotion.NEUTRAL
+
+    // Stable expression (like controller.expression) — NOT driven by amplitude.
+    var pokeSeq by remember { mutableIntStateOf(0) }
+    var pokeExpr by remember {
+        mutableStateOf(
+            MascotExpression(
+                emotion = MascotEmotion.NEUTRAL,
+                intensity = 0.55f,
+                gaze = MascotGaze.USER,
+                gesture = MascotGesture.NONE,
+                seq = 0
+            )
+        )
     }
-    val expression = MascotExpression(
-        emotion = emotion,
-        intensity = (0.55f + amplitude * 0.4f).coerceIn(0.3f, 1f),
-        gaze = if (listening) MascotGaze.USER else MascotGaze.CENTER,
-        gesture = when {
-            speaking -> MascotGesture.BOUNCE
-            else -> MascotGesture.NONE
+
+    // Base expression by activity (matches AssistantController defaults)
+    val baseExpr = remember(activity, pokeSeq) {
+        if (pokeSeq > 0 && pokeExpr.seq == pokeSeq) {
+            pokeExpr
+        } else when {
+            speaking -> MascotExpression(
+                emotion = MascotEmotion.HAPPY,
+                intensity = 0.70f,
+                gaze = MascotGaze.USER,
+                gesture = MascotGesture.NONE,
+                seq = 0
+            )
+            listening -> MascotExpression(
+                emotion = MascotEmotion.NEUTRAL,
+                intensity = 0.55f,
+                gaze = MascotGaze.USER,
+                gesture = MascotGesture.NONE,
+                seq = 0
+            )
+            else -> MascotExpression(
+                emotion = MascotEmotion.NEUTRAL,
+                intensity = 0.55f,
+                gaze = MascotGaze.CENTER,
+                gesture = MascotGesture.NONE,
+                seq = 0
+            )
         }
-    )
+    }
+
+    // Poke cycle — exact same set as AssistantController.pokeMascot()
+    val pokeCycle = remember {
+        listOf(
+            Triple(MascotEmotion.HAPPY, MascotGesture.BOUNCE, 0.85f),
+            Triple(MascotEmotion.SURPRISED, MascotGesture.WINK, 0.80f),
+            Triple(MascotEmotion.EMBARRASSED, MascotGesture.TILT, 0.82f),
+            Triple(MascotEmotion.EXCITED, MascotGesture.SPIN, 0.90f),
+            Triple(MascotEmotion.IRONIC, MascotGesture.WINK, 0.75f),
+        )
+    }
+    var pokeIndex by remember { mutableIntStateOf(0) }
+
     MascotCharacter(
-        expression = expression,
+        expression = baseExpr,
         activity = activity,
         modifier = modifier,
         size = 280.dp,
         style = AiCharacterStyle.CLASSIC_BLUE,
         compact = false,
-        voiceLevel = if (listening || speaking) amplitude.coerceIn(0.1f, 1f) else 0f
+        animateIdle = true,
+        voiceLevelProvider = {
+            val v = ampState.value
+            if (v < 0.08f) 0f else v
+        },
+        onPoke = {
+            val (emo, gest, intens) = pokeCycle[pokeIndex % pokeCycle.size]
+            pokeIndex++
+            pokeSeq++
+            pokeExpr = MascotExpression(
+                emotion = emo,
+                intensity = intens,
+                gaze = MascotGaze.USER,
+                gesture = gest,
+                seq = pokeSeq
+            )
+        }
     )
 }
 
@@ -129,7 +198,7 @@ fun VoiceModeScreen(
                         statusLine.isNotBlank() -> statusLine
                         partial.isNotBlank() -> partial
                         speaking -> "Говорю…"
-                        continuous -> "Слушаю…"
+                        continuous -> "Live · слушаю"
                         else -> "Слушаю…"
                     },
                     color = Color(0xFFF2F5FA),
