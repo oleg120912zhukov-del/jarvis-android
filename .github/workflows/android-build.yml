@@ -33,6 +33,8 @@ jobs:
           python3 scripts/apply_nova_vms.py
           python3 scripts/apply_nova_strip.py
           python3 scripts/apply_tts_mic_fix.py
+          python3 scripts/apply_topbar_nova.py
+          python3 scripts/apply_unmute.py
 
       - name: Restore persistent signing key
         env:
