@@ -30,6 +30,7 @@ jobs:
           python3 scripts/apply_ui_fix.py
           python3 scripts/fetch_kumo.py
           python3 scripts/apply_nova.py
+          python3 scripts/apply_nova_vms.py
 
       - name: Restore persistent signing key
         env:
