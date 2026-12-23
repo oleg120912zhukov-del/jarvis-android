@@ -19,17 +19,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Decode MainActivity if packed
+      - name: Restore and patch MainActivity
         run: |
-          if [ -f app/src/main/java/com/jarvis/assistant/MainActivity.kt.b64 ]; then
-            python3 - <<'EOF'
-          import base64, gzip, pathlib
-          p = pathlib.Path("app/src/main/java/com/jarvis/assistant/MainActivity.kt.b64")
-          data = gzip.decompress(base64.b64decode(p.read_text().strip()))
-          pathlib.Path("app/src/main/java/com/jarvis/assistant/MainActivity.kt").write_bytes(data)
-          print("decoded MainActivity.kt", len(data), "bytes")
-          EOF
+          MA=app/src/main/java/com/jarvis/assistant/MainActivity.kt
+          if [ ! -f "$MA" ] || [ "$(wc -c < "$MA")" -lt 1000 ] || grep -qx 'PLACEHOLDER' "$MA"; then
+            curl -fsSL "https://raw.githubusercontent.com/oleg120912zhukov-del/jarvis-android/e137d8434ae1a9baf66239ae8df61894092bad00/app/src/main/java/com/jarvis/assistant/MainActivity.kt" -o "$MA"
+            echo "restored MainActivity from e137"
           fi
+          python3 scripts/apply_voice_fix.py
 
       - name: Restore persistent signing key
         env:
@@ -50,3 +47,53 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Install Android command-line tools
+        run: |
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/android-cmdline-tools.zip
+          mkdir -p /tmp/android-cmdline-tools
+          unzip -q /tmp/android-cmdline-tools.zip -d /tmp/android-cmdline-tools
+          rm -rf "$ANDROID_HOME/cmdline-tools/latest"
+          mv /tmp/android-cmdline-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Download Supertonic 3 Russian model
+        run: |
+          MODEL_DIR="app/src/main/assets/supertonic"
+          mkdir -p "$MODEL_DIR"
+          curl --retry 3 -fL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2" -o "$RUNNER_TEMP/supertonic.tar.bz2"
+          tar -xjf "$RUNNER_TEMP/supertonic.tar.bz2" --strip-components=1 -C "$MODEL_DIR"
+          test -s "$MODEL_DIR/duration_predictor.int8.onnx"
+          test -s "$MODEL_DIR/text_encoder.int8.onnx"
+          test -s "$MODEL_DIR/vector_estimator.int8.onnx"
+          test -s "$MODEL_DIR/vocoder.int8.onnx"
+          test -s "$MODEL_DIR/tts.json"
+          test -s "$MODEL_DIR/unicode_indexer.bin"
+          test -s "$MODEL_DIR/voice.bin"
+
+      - name: Build signed APKs
+        env:
+          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
+          JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
+          JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
+        run: |
+          test -n "$JARVIS_KEYSTORE_PASSWORD"
+          test -n "$JARVIS_KEY_ALIAS"
+          test -n "$JARVIS_KEY_PASSWORD"
+          export JARVIS_KEYSTORE_FILE="$RUNNER_TEMP/jarvis-signing/jarvis-upload-key.jks"
+          gradle :app:assembleDebug :app:assembleRelease --no-daemon
+
+      - name: Upload signed APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-signed-release
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/debug/*.apk
