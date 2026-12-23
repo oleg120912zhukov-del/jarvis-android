@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,10 +36,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.sin
 
-/**
- * Plum-style glass cloud: soft 3-lobe cloud, blue-violet iridescent body,
- * two vertical white eye slots, circular glass ring — matched to reference video.
- */
 @Composable
 fun PlumAvatar(
     modifier: Modifier = Modifier,
@@ -50,7 +47,7 @@ fun PlumAvatar(
     var phase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         while (true) {
-            phase += 0.04f
+            phase += 0.032f
             delay(16)
         }
     }
@@ -61,156 +58,110 @@ fun PlumAvatar(
         val cx = w / 2f
         val cy = h / 2f
         val scale = minOf(w, h)
-        val breath = 1f + sin(phase * 1.2f) * 0.018f + amp * 0.04f
-        val bob = sin(phase * 0.8f) * scale * 0.008f
+        val breath = 1f + sin(phase * 1.15f) * 0.02f + amp * 0.035f
+        val bob = sin(phase * 0.7f) * scale * 0.01f
 
         drawCircle(
             brush = Brush.radialGradient(
-                listOf(Color(0x55A8B8FF), Color(0x228090F0), Color.Transparent),
+                listOf(Color(0x44A8C0FF), Color(0x188090F8), Color.Transparent),
                 center = Offset(cx, cy + bob),
-                radius = scale * 0.48f
+                radius = scale * 0.5f
             ),
-            radius = scale * 0.48f,
+            radius = scale * 0.5f,
             center = Offset(cx, cy + bob)
         )
 
-        val ringR = scale * 0.42f
+        val ringR = scale * 0.40f
         drawCircle(
-            color = Color(0x33FFFFFF),
+            color = Color.White.copy(alpha = 0.28f),
             radius = ringR,
             center = Offset(cx, cy + bob),
-            style = Stroke(width = scale * 0.012f)
-        )
-        drawCircle(
-            brush = Brush.linearGradient(
-                listOf(Color(0x66FFFFFF), Color(0x11FFFFFF), Color(0x44FFFFFF)),
-                start = Offset(cx - ringR, cy - ringR),
-                end = Offset(cx + ringR, cy + ringR)
-            ),
-            radius = ringR,
-            center = Offset(cx, cy + bob),
-            style = Stroke(width = scale * 0.008f)
+            style = Stroke(width = scale * 0.007f)
         )
 
-        val cloudScale = scale * 0.28f * breath
-        val cloudCy = cy + bob + scale * 0.02f
+        val cs = scale * 0.30f * breath
+        val ccy = cy + bob + scale * 0.03f
         val path = Path()
-        path.addOval(
-            androidx.compose.ui.geometry.Rect(
-                cx - cloudScale * 1.15f,
-                cloudCy - cloudScale * 0.35f,
-                cx + cloudScale * 1.15f,
-                cloudCy + cloudScale * 0.85f
-            )
-        )
-        path.addOval(
-            androidx.compose.ui.geometry.Rect(
-                cx - cloudScale * 1.25f,
-                cloudCy - cloudScale * 0.55f,
-                cx - cloudScale * 0.15f,
-                cloudCy + cloudScale * 0.55f
-            )
-        )
-        path.addOval(
-            androidx.compose.ui.geometry.Rect(
-                cx + cloudScale * 0.15f,
-                cloudCy - cloudScale * 0.55f,
-                cx + cloudScale * 1.25f,
-                cloudCy + cloudScale * 0.55f
-            )
-        )
-        path.addOval(
-            androidx.compose.ui.geometry.Rect(
-                cx - cloudScale * 0.65f,
-                cloudCy - cloudScale * 1.05f,
-                cx + cloudScale * 0.65f,
-                cloudCy + cloudScale * 0.15f
-            )
-        )
+        path.addOval(Rect(cx - cs * 1.22f, ccy - cs * 0.28f, cx + cs * 1.22f, ccy + cs * 0.95f))
+        path.addOval(Rect(cx - cs * 1.32f, ccy - cs * 0.5f, cx - cs * 0.2f, ccy + cs * 0.65f))
+        path.addOval(Rect(cx + cs * 0.2f, ccy - cs * 0.5f, cx + cs * 1.32f, ccy + cs * 0.65f))
+        path.addOval(Rect(cx - cs * 0.62f, ccy - cs * 1.12f, cx + cs * 0.62f, ccy + cs * 0.2f))
+        path.addOval(Rect(cx - cs * 0.95f, ccy - cs * 0.85f, cx - cs * 0.15f, ccy - cs * 0.05f))
 
         drawPath(
             path,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFFD4C8FF),
-                    Color(0xFF8B9AF5),
-                    Color(0xFF6B5CE6),
-                    Color(0xFF9B7EF5)
+                    Color(0xFFE4DCFF),
+                    Color(0xFFB0B8F8),
+                    Color(0xFF7B7AE8),
+                    Color(0xFF9B8CF0)
                 ),
-                startY = cloudCy - cloudScale * 1.1f,
-                endY = cloudCy + cloudScale * 0.9f
+                startY = ccy - cs * 1.2f,
+                endY = ccy + cs * 1.0f
             )
         )
         drawPath(
             path,
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0x66FFFFFF),
-                    Color(0x33B8A0FF),
-                    Color(0x2280C0FF),
+                    Color(0x77FFFFFF),
+                    Color(0x33C8B8FF),
+                    Color(0x2288D0FF),
                     Color(0x00FFFFFF)
                 ),
-                center = Offset(cx - cloudScale * 0.2f, cloudCy - cloudScale * 0.3f),
-                radius = cloudScale * 1.4f
+                center = Offset(cx - cs * 0.25f, ccy - cs * 0.35f),
+                radius = cs * 1.5f
             )
         )
         drawOval(
             brush = Brush.radialGradient(
-                listOf(Color(0xAAFFFFFF), Color(0x00FFFFFF)),
-                center = Offset(cx - cloudScale * 0.35f, cloudCy - cloudScale * 0.5f),
-                radius = cloudScale * 0.45f
+                listOf(Color(0xCCFFFFFF), Color(0x44FFFFFF), Color(0x00FFFFFF)),
+                center = Offset(cx - cs * 0.4f, ccy - cs * 0.55f),
+                radius = cs * 0.4f
             ),
-            topLeft = Offset(cx - cloudScale * 0.7f, cloudCy - cloudScale * 0.85f),
-            size = Size(cloudScale * 0.7f, cloudScale * 0.5f)
+            topLeft = Offset(cx - cs * 0.75f, ccy - cs * 0.9f),
+            size = Size(cs * 0.65f, cs * 0.45f)
         )
 
-        val eyeY = cloudCy - cloudScale * 0.15f
-        val eyeH = cloudScale * (if (speaking) 0.22f else 0.28f)
-        val eyeW = cloudScale * 0.07f
-        val eyeGap = cloudScale * 0.22f
-        val eyeColor = Color(0xFFF5F8FF)
-        drawRoundRect(
-            color = eyeColor,
-            topLeft = Offset(cx - eyeGap - eyeW / 2f, eyeY - eyeH / 2f),
-            size = Size(eyeW, eyeH),
-            cornerRadius = CornerRadius(eyeW, eyeW)
-        )
-        drawRoundRect(
-            color = eyeColor,
-            topLeft = Offset(cx + eyeGap - eyeW / 2f, eyeY - eyeH / 2f),
-            size = Size(eyeW, eyeH),
-            cornerRadius = CornerRadius(eyeW, eyeW)
-        )
-        drawRoundRect(
-            color = Color(0x66FFFFFF),
-            topLeft = Offset(cx - eyeGap - eyeW, eyeY - eyeH / 2f - eyeW * 0.3f),
-            size = Size(eyeW * 2f, eyeH + eyeW * 0.6f),
-            cornerRadius = CornerRadius(eyeW, eyeW)
-        )
-        drawRoundRect(
-            color = Color(0x66FFFFFF),
-            topLeft = Offset(cx + eyeGap - eyeW, eyeY - eyeH / 2f - eyeW * 0.3f),
-            size = Size(eyeW * 2f, eyeH + eyeW * 0.6f),
-            cornerRadius = CornerRadius(eyeW, eyeW)
-        )
+        val eyeY = ccy - cs * 0.08f
+        val eyeH = cs * (if (speaking) 0.18f else 0.26f)
+        val eyeW = cs * 0.065f
+        val gap = cs * 0.20f
+        val eyeColor = Color(0xFFF8FAFF)
+        listOf(-1f, 1f).forEach { side ->
+            val ex = cx + side * gap
+            drawRoundRect(
+                color = eyeColor,
+                topLeft = Offset(ex - eyeW / 2f, eyeY - eyeH / 2f),
+                size = Size(eyeW, eyeH),
+                cornerRadius = CornerRadius(eyeW, eyeW)
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.35f),
+                topLeft = Offset(ex - eyeW, eyeY - eyeH / 2f - eyeW * 0.2f),
+                size = Size(eyeW * 2f, eyeH + eyeW * 0.4f),
+                cornerRadius = CornerRadius(eyeW, eyeW)
+            )
+        }
 
         if (speaking) {
-            val mw = cloudScale * (0.12f + (sin(phase * 9f) + 1f) * 0.06f)
-            val mh = cloudScale * (0.06f + (sin(phase * 9f) + 1f) * 0.04f)
+            val mw = cs * (0.10f + (sin(phase * 10f) + 1f) * 0.05f)
+            val mh = cs * (0.05f + (sin(phase * 10f) + 1f) * 0.035f)
             drawOval(
-                color = Color(0x88FFFFFF),
-                topLeft = Offset(cx - mw, cloudCy + cloudScale * 0.25f - mh),
+                color = Color.White.copy(alpha = 0.75f),
+                topLeft = Offset(cx - mw, ccy + cs * 0.28f - mh),
                 size = Size(mw * 2f, mh * 2f)
             )
         }
 
         if (listening && !speaking) {
-            val pulse = (sin(phase * 3f) + 1f) * 0.5f
+            val pulse = (sin(phase * 2.8f) + 1f) * 0.5f
             drawCircle(
-                color = Color(0x33A0B0FF).copy(alpha = 0.15f + pulse * 0.2f),
-                radius = ringR * (0.92f + pulse * 0.08f),
+                color = Color.White.copy(alpha = 0.08f + pulse * 0.12f),
+                radius = ringR * (0.94f + pulse * 0.06f),
                 center = Offset(cx, cy + bob),
-                style = Stroke(width = scale * 0.01f)
+                style = Stroke(width = scale * 0.008f)
             )
         }
     }
@@ -226,13 +177,13 @@ fun VoiceModeScreen(
     statusLine: String = "",
     onExit: () -> Unit
 ) {
-    Box(Modifier.fillMaxSize().background(Color(0xF00A0A14))) {
-        Wallpaper(wall, Modifier.alpha(0.45f))
+    Box(Modifier.fillMaxSize().background(Color(0xF2080814))) {
+        Wallpaper(wall, Modifier.alpha(0.35f))
         Box(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
-                    listOf(Color(0x22081440), Color(0xCC000010)),
-                    radius = 1100f
+                    listOf(Color(0x18081440), Color(0xDD000010)),
+                    radius = 1200f
                 )
             )
         )
@@ -243,17 +194,13 @@ fun VoiceModeScreen(
         ) {
             Box(
                 Modifier
-                    .size(320.dp)
+                    .size(300.dp)
                     .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(Color(0x33B8C8FF), Color.Transparent)
-                        )
-                    ),
+                    .background(Brush.radialGradient(listOf(Color(0x28A8C0FF), Color.Transparent))),
                 contentAlignment = Alignment.Center
             ) {
                 PlumAvatar(
-                    modifier = Modifier.size(280.dp),
+                    modifier = Modifier.size(260.dp),
                     amplitude = amplitude,
                     speaking = speaking,
                     listening = !speaking && continuous,
@@ -264,20 +211,19 @@ fun VoiceModeScreen(
                     }
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
             Text(
                 text = when {
                     statusLine.isNotBlank() -> statusLine
                     partial.isNotBlank() -> partial
                     speaking -> "Говорю…"
-                    continuous -> "Live · просто говори"
+                    continuous -> "Live · слушаю"
                     else -> "Слушаю…"
                 },
                 color = Color(0xFFE8ECFF),
-                fontSize = 16.sp,
-                modifier = Modifier.padding(horizontal = 20.dp)
+                fontSize = 16.sp
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             TextButton(onClick = onExit) {
                 Text("Выйти из Live", color = Color(0xFFB8C0FF), fontSize = 15.sp)
             }
