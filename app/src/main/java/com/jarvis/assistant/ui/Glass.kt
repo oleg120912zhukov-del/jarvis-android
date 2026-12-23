@@ -35,14 +35,14 @@ object UiPrefs {
 }
 
 /**
- * Liquid-glass surface: soft translucent fill, dual-edge highlight,
- * no hard rectangular shadow artifacts.
+ * iOS-like liquid glass: very translucent frosted panel so wallpaper
+ * shows through, soft dual-tone rim, no hard drop-shadow rectangles.
  */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
-    corner: Dp = 28.dp,
-    alpha: Float = 0.28f,
+    corner: Dp = 24.dp,
+    alpha: Float = 0.18f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(corner)
@@ -52,20 +52,20 @@ fun GlassSurface(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = (alpha + 0.12f).coerceAtMost(0.55f)),
-                        Color.White.copy(alpha = alpha * 0.55f),
-                        Color.White.copy(alpha = alpha * 0.25f)
+                        Color.White.copy(alpha = (alpha + 0.14f).coerceAtMost(0.42f)),
+                        Color.White.copy(alpha = alpha * 0.7f),
+                        Color(0xFFD0D8F0).copy(alpha = alpha * 0.45f)
                     )
                 ),
                 shape
             )
             .border(
-                width = 1.dp,
+                width = 0.8.dp,
                 brush = Brush.verticalGradient(
                     listOf(
                         Color.White.copy(alpha = 0.55f),
-                        Color.White.copy(alpha = 0.12f),
-                        Color.White.copy(alpha = 0.28f)
+                        Color.White.copy(alpha = 0.08f),
+                        Color.White.copy(alpha = 0.22f)
                     )
                 ),
                 shape = shape
@@ -73,8 +73,8 @@ fun GlassSurface(
             .drawBehind {
                 drawRect(
                     brush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
-                        endY = size.height * 0.45f
+                        listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                        endY = size.height * 0.4f
                     )
                 )
             },
