@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,10 +35,14 @@ import com.jarvis.assistant.ui.kumo.MascotEmotion
 import com.jarvis.assistant.ui.kumo.MascotExpression
 import com.jarvis.assistant.ui.kumo.MascotGaze
 import com.jarvis.assistant.ui.kumo.MascotGesture
+import kotlinx.coroutines.delay
 
 /**
- * Wrapper around exact Kumo MascotCharacter (Expressive Launcher, MIT).
- * Call pattern matches AssistantOverlay: stable expression, voiceLevelProvider, onPoke.
+ * Exact Kumo call pattern from Expressive Launcher AssistantOverlay + AssistantController:
+ * - stable expression (not amplitude-driven)
+ * - voiceLevelProvider for mic reaction
+ * - onPoke cycles the same 5 reactions
+ * - scheduleEmotionDecay(3800) returns to NEUTRAL (was missing → SPIN/EXCITED stuck)
  */
 @Composable
 fun PlumAvatar(
@@ -47,7 +52,6 @@ fun PlumAvatar(
     listening: Boolean = false,
     mood: String = "idle"
 ) {
-    // Hold latest amplitude for voiceLevelProvider without recomposing expression every frame
     val ampState = remember { mutableStateOf(0f) }
     ampState.value = amplitude.coerceIn(0f, 1f)
 
@@ -57,9 +61,9 @@ fun PlumAvatar(
         else -> MascotActivity.IDLE
     }
 
-    // Stable expression (like controller.expression) — NOT driven by amplitude.
-    var pokeSeq by remember { mutableIntStateOf(0) }
-    var pokeExpr by remember {
+    // expressionSeq mirrors AssistantController.expressionSeq
+    var expressionSeq by remember { mutableIntStateOf(0) }
+    var expression by remember {
         mutableStateOf(
             MascotExpression(
                 emotion = MascotEmotion.NEUTRAL,
@@ -71,36 +75,38 @@ fun PlumAvatar(
         )
     }
 
-    // Base expression by activity (matches AssistantController defaults)
-    val baseExpr = remember(activity, pokeSeq) {
-        if (pokeSeq > 0 && pokeExpr.seq == pokeSeq) {
-            pokeExpr
-        } else when {
-            speaking -> MascotExpression(
+    // Keep base activity expression when not in a poke/decay window
+    LaunchedEffect(activity) {
+        if (expression.gesture != MascotGesture.NONE && expression.emotion != MascotEmotion.NEUTRAL) {
+            return@LaunchedEffect
+        }
+        expressionSeq++
+        expression = when (activity) {
+            MascotActivity.SPEAKING -> MascotExpression(
                 emotion = MascotEmotion.HAPPY,
                 intensity = 0.70f,
                 gaze = MascotGaze.USER,
                 gesture = MascotGesture.NONE,
-                seq = 0
+                seq = expressionSeq
             )
-            listening -> MascotExpression(
+            MascotActivity.LISTENING -> MascotExpression(
                 emotion = MascotEmotion.NEUTRAL,
                 intensity = 0.55f,
                 gaze = MascotGaze.USER,
                 gesture = MascotGesture.NONE,
-                seq = 0
+                seq = expressionSeq
             )
             else -> MascotExpression(
                 emotion = MascotEmotion.NEUTRAL,
                 intensity = 0.55f,
                 gaze = MascotGaze.CENTER,
                 gesture = MascotGesture.NONE,
-                seq = 0
+                seq = expressionSeq
             )
         }
     }
 
-    // Poke cycle — exact same set as AssistantController.pokeMascot()
+    // Exact poke cycle from AssistantController.pokeMascot()
     val pokeCycle = remember {
         listOf(
             Triple(MascotEmotion.HAPPY, MascotGesture.BOUNCE, 0.85f),
@@ -112,8 +118,31 @@ fun PlumAvatar(
     }
     var pokeIndex by remember { mutableIntStateOf(0) }
 
+    // scheduleEmotionDecay(3800) — exact behaviour from AssistantController
+    LaunchedEffect(expressionSeq) {
+        val emo = expression.emotion
+        val gest = expression.gesture
+        if (emo == MascotEmotion.NEUTRAL && gest == MascotGesture.NONE) return@LaunchedEffect
+        delay(3800L)
+        while (activity == MascotActivity.SPEAKING) {
+            delay(600L)
+        }
+        if (expression.seq == expressionSeq &&
+            (expression.emotion != MascotEmotion.NEUTRAL || expression.gesture != MascotGesture.NONE)
+        ) {
+            expressionSeq++
+            expression = MascotExpression(
+                emotion = MascotEmotion.NEUTRAL,
+                intensity = 0.55f,
+                gaze = MascotGaze.USER,
+                gesture = MascotGesture.NONE,
+                seq = expressionSeq
+            )
+        }
+    }
+
     MascotCharacter(
-        expression = baseExpr,
+        expression = expression,
         activity = activity,
         modifier = modifier,
         size = 280.dp,
@@ -127,13 +156,13 @@ fun PlumAvatar(
         onPoke = {
             val (emo, gest, intens) = pokeCycle[pokeIndex % pokeCycle.size]
             pokeIndex++
-            pokeSeq++
-            pokeExpr = MascotExpression(
+            expressionSeq++
+            expression = MascotExpression(
                 emotion = emo,
                 intensity = intens,
                 gaze = MascotGaze.USER,
                 gesture = gest,
-                seq = pokeSeq
+                seq = expressionSeq
             )
         }
     )
