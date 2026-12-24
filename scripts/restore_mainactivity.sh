@@ -3,9 +3,13 @@ set -euo pipefail
 MA=app/src/main/java/com/jarvis/assistant/MainActivity.kt
 APPLY=scripts/apply_video_keys_ui.py
 
-# Assemble apply script from parts if present
+# Assemble apply script: prefer complete .a, or a+b parts
 if [[ -f scripts/apply_video_keys_ui.py.a ]]; then
-  cat scripts/apply_video_keys_ui.py.a scripts/apply_video_keys_ui.py.b > "$APPLY"
+  if [[ -f scripts/apply_video_keys_ui.py.b ]]; then
+    cat scripts/apply_video_keys_ui.py.a scripts/apply_video_keys_ui.py.b > "$APPLY"
+  else
+    cp scripts/apply_video_keys_ui.py.a "$APPLY"
+  fi
 fi
 
 if [[ -f "$MA" ]] && grep -q "console.groq.com/keys" "$MA" 2>/dev/null; then
@@ -23,6 +27,11 @@ if git cat-file -e cdef672:app/src/main/java/com/jarvis/assistant/MainActivity.k
   echo "Restored baseline from cdef672 ($(wc -c < "$MA") bytes)"
 else
   echo "ERROR: cannot find liquid MainActivity at cdef672"
+  exit 1
+fi
+
+if [[ ! -f "$APPLY" ]]; then
+  echo "ERROR: missing $APPLY"
   exit 1
 fi
 
