@@ -3,7 +3,6 @@ set -euo pipefail
 MA=app/src/main/java/com/jarvis/assistant/MainActivity.kt
 APPLY=scripts/apply_video_keys_ui.py
 
-# Assemble apply script: prefer complete .a, or a+b parts
 if [[ -f scripts/apply_video_keys_ui.py.a ]]; then
   if [[ -f scripts/apply_video_keys_ui.py.b ]]; then
     cat scripts/apply_video_keys_ui.py.a scripts/apply_video_keys_ui.py.b > "$APPLY"
@@ -12,7 +11,7 @@ if [[ -f scripts/apply_video_keys_ui.py.a ]]; then
   fi
 fi
 
-if [[ -f "$MA" ]] && grep -q "console.groq.com/keys" "$MA" 2>/dev/null; then
+if [[ -f "$MA" ]] && grep -q "console.groq.com/keys" "$MA" && grep -q "ACTION_ASSISTANT_LAUNCH" "$MA" && grep -q "0xFF7AD7FF" "$MA"; then
   echo "MainActivity already complete ($(wc -c < "$MA") bytes)"
   exit 0
 fi
@@ -37,7 +36,7 @@ fi
 
 python3 "$APPLY"
 
-if ! grep -q "console.groq.com/keys" "$MA"; then
+if ! grep -q "console.groq.com/keys" "$MA" || ! grep -q "ACTION_ASSISTANT_LAUNCH" "$MA"; then
   echo "MainActivity missing expected markers after patch — abort"
   exit 1
 fi
