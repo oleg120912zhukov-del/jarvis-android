@@ -1,292 +1,165 @@
 package com.jarvis.assistant
 
 import android.content.Context
-import android.util.Log
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
-
-data class RouterMessage(val role: String, val content: String)
-
-data class RouterResult(
-    val reply: String,
-    val provider: LlmProvider,
-    val model: String? = null,
-    val toolCalls: List<AgentToolCall> = emptyList()
-)
 
 /**
- * Hybrid router: tries cloud providers in order, then falls back to local model.
- * Order for Hybrid/Cloud: Groq → Gemini → GigaChat → Local.
+ * Central brain of Nova.
+ *
+ * Routing modes:
+ * - HYBRID  → try cloud providers in order, fall back to local model
+ * - CLOUD   → only cloud (fails if no key / no network)
+ * - LOCAL   → only on-device GGUF model
+ *
+ * Cloud order (when keys present):
+ *   1. Groq   (fast, primary)
+ *   2. Gemini (backup)
+ *   3. GigaChat
+ *   4. Custom OpenAI-compatible server
  */
 class LlmRouter(
     private val context: Context,
-    private val keysStore: ApiKeysStore,
-    private val localEngine: LocalLlmEngine,
-    private val backendUrl: String = "https://jarvis-gpt-backend.onrender.com",
-    private val backendTokenProvider: () -> String?
+    private val keyStore: AiKeyStore,
+    private val localEngine: LocalLlmEngine
 ) {
-    private val gigaChatToken = AtomicReference<Pair<String, Long>?>(null) // token to expiryMillis
+    var routingMode: RoutingMode = RoutingMode.HYBRID
+    var preferCloud: Boolean = true
+    var useAiModel: Boolean = true
 
-    suspend fun chat(
-        messages: List<RouterMessage>,
-        memories: List<MemoryEntry> = emptyList(),
-        toolResults: List<AgentToolResult> = emptyList()
-    ): RouterResult = withContext(Dispatchers.IO) {
-        val mode = keysStore.getRoutingMode()
+    private val defaultSystemPrompt = """
+        Ты Nova — умный русскоязычный голосовой ассистент на Android.
+        Отвечай кратко, по делу и дружелюбно. Обращайся на «ты», если пользователь не просит иначе.
+        Если нужно выполнить действие на телефоне — верни только JSON вида:
+        {"tool":"ИМЯ","arguments":{...}}
+        Иначе отвечай обычным текстом.
+        Не выдумывай, что действие уже выполнено.
+    """.trimIndent()
 
-        when (mode) {
+    /**
+     * Main entry point. Call from a coroutine (IO dispatcher preferred).
+     */
+    suspend fun generate(
+        messages: List<Pair<String, String>>,
+        systemPrompt: String = defaultSystemPrompt
+    ): LlmReply = withContext(Dispatchers.IO) {
+        if (!useAiModel) {
+            return@withContext LlmReply(
+                text = "Режим ИИ выключен. Включи «Использовать ИИ-модель» в настройках.",
+                providerUsed = "none"
+            )
+        }
+
+        val keys = keyStore.load()
+        val hasNetwork = isOnline()
+
+        when (routingMode) {
             RoutingMode.LOCAL -> {
                 return@withContext callLocal(messages)
             }
-            RoutingMode.CLOUD, RoutingMode.HYBRID -> {
-                val order = keysStore.getProviderOrder()
-                val errors = mutableListOf<String>()
-
-                for (provider in order) {
-                    val key = keysStore.loadKey(provider)
-                    if (key.isNullOrBlank()) {
-                        errors += "${provider.displayName}: ключ не задан"
-                        continue
-                    }
+            RoutingMode.CLOUD -> {
+                if (!hasNetwork) throw IllegalStateException("Нет сети. Переключись в Гибрид или Локально.")
+                return@withContext callCloudChain(keys, messages, systemPrompt)
+            }
+            RoutingMode.HYBRID -> {
+                if (preferCloud && hasNetwork) {
                     try {
-                        val result = when (provider) {
-                            LlmProvider.GROQ -> callOpenAiCompatible(
-                                baseUrl = "https://api.groq.com/openai/v1",
-                                apiKey = key,
-                                model = "llama-3.3-70b-versatile",
-                                messages = messages,
-                                memories = memories,
-                                toolResults = toolResults,
-                                provider = provider
-                            )
-                            LlmProvider.GEMINI -> callOpenAiCompatible(
-                                baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
-                                apiKey = key,
-                                model = "gemini-2.0-flash",
-                                messages = messages,
-                                memories = memories,
-                                toolResults = toolResults,
-                                provider = provider
-                            )
-                            LlmProvider.GIGACHAT -> callGigaChat(
-                                authKey = key,
-                                messages = messages,
-                                memories = memories,
-                                toolResults = toolResults
-                            )
-                            else -> continue
-                        }
-                        return@withContext result
+                        return@withContext callCloudChain(keys, messages, systemPrompt)
                     } catch (e: Exception) {
-                        Log.w("LlmRouter", "${provider.displayName} failed: ${e.message}")
-                        errors += "${provider.displayName}: ${e.message?.take(120) ?: "ошибка"}"
+                        // fall through to local
                     }
                 }
-
-                // Optional: try the existing JARVIS backend as last cloud chance
-                val backendToken = backendTokenProvider()
-                if (!backendToken.isNullOrBlank()) {
-                    try {
-                        return@withContext callBackend(messages, memories, toolResults, backendToken)
-                    } catch (e: Exception) {
-                        errors += "JARVIS-сервер: ${e.message?.take(80)}"
+                // Local fallback
+                return@withContext try {
+                    callLocal(messages)
+                } catch (localError: Exception) {
+                    if (hasNetwork) {
+                        callCloudChain(keys, messages, systemPrompt)
+                    } else {
+                        throw IllegalStateException(
+                            "Нет ни облака, ни локальной модели. " +
+                            "Добавь API-ключ или скачай локальную модель. " +
+                            "(${localError.message})"
+                        )
                     }
                 }
-
-                if (mode == RoutingMode.HYBRID) {
-                    try {
-                        return@withContext callLocal(messages)
-                    } catch (e: Exception) {
-                        errors += "Локально: ${e.message?.take(80)}"
-                    }
-                }
-
-                throw IllegalStateException(
-                    "Ни один провайдер не ответил.\n" + errors.joinToString("\n")
-                )
             }
         }
     }
 
-    private suspend fun callLocal(messages: List<RouterMessage>): RouterResult {
-        val pairs = messages.map { it.role to it.content }
-        val raw = localEngine.reply(pairs)
-        return RouterResult(reply = raw, provider = LlmProvider.LOCAL, model = "Qwen2.5-0.5B")
-    }
+    private fun callCloudChain(
+        keys: AiKeys,
+        messages: List<Pair<String, String>>,
+        system: String
+    ): LlmReply {
+        val errors = mutableListOf<String>()
 
-    private fun callOpenAiCompatible(
-        baseUrl: String,
-        apiKey: String,
-        model: String,
-        messages: List<RouterMessage>,
-        memories: List<MemoryEntry>,
-        toolResults: List<AgentToolResult>,
-        provider: LlmProvider
-    ): RouterResult {
-        val url = URL("$baseUrl/chat/completions")
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 15000
-            readTimeout = 45000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Authorization", "Bearer $apiKey")
-        }
-
-        try {
-            val body = buildOpenAiBody(model, messages, memories, toolResults)
-            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-
-            if (code !in 200..299) {
-                val err = try { JSONObject(responseText).optString("error", responseText.take(200)) } catch (_: Exception) { responseText.take(200) }
-                throw IllegalStateException("HTTP $code: $err")
+        if (keys.groq.isNotBlank()) {
+            try {
+                val text = CloudProviders.callGroq(keys.groq, messages, system)
+                return LlmReply(text, "Groq")
+            } catch (e: Exception) {
+                errors += "Groq: ${e.message}"
             }
+        }
 
-            val json = JSONObject(responseText)
-            val choice = json.optJSONArray("choices")?.optJSONObject(0)
-                ?: throw IllegalStateException("Пустой ответ провайдера")
-            val message = choice.optJSONObject("message")
-                ?: throw IllegalStateException("Нет message в ответе")
-
-            val toolCallsJson = message.optJSONArray("tool_calls") ?: JSONArray()
-            val calls = (0 until toolCallsJson.length()).mapNotNull { i ->
-                val item = toolCallsJson.optJSONObject(i) ?: return@mapNotNull null
-                val name = item.optJSONObject("function")?.optString("name") ?: item.optString("name")
-                val argsStr = item.optJSONObject("function")?.optString("arguments") ?: item.optString("arguments", "{}")
-                if (name.isBlank()) return@mapNotNull null
-                val args = try { JSONObject(argsStr) } catch (_: Exception) { JSONObject() }
-                AgentToolCall(name, args)
+        if (keys.gemini.isNotBlank()) {
+            try {
+                val text = CloudProviders.callGemini(keys.gemini, messages, system)
+                return LlmReply(text, "Gemini")
+            } catch (e: Exception) {
+                errors += "Gemini: ${e.message}"
             }
-
-            val content = message.optString("content").trim()
-            val reply = if (content.isNotBlank()) content else if (calls.isNotEmpty()) "Сейчас выполню." else ""
-
-            if (reply.isBlank() && calls.isEmpty()) throw IllegalStateException("Пустой ответ модели")
-
-            return RouterResult(
-                reply = reply,
-                provider = provider,
-                model = json.optString("model").ifBlank { model },
-                toolCalls = calls
-            )
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun callGigaChat(
-        authKey: String,
-        messages: List<RouterMessage>,
-        memories: List<MemoryEntry>,
-        toolResults: List<AgentToolResult>
-    ): RouterResult {
-        val accessToken = obtainGigaChatToken(authKey)
-        return callOpenAiCompatible(
-            baseUrl = "https://api.giga.chat/v1",
-            apiKey = accessToken,
-            model = "GigaChat",
-            messages = messages,
-            memories = memories,
-            toolResults = toolResults,
-            provider = LlmProvider.GIGACHAT
-        )
-    }
-
-    private fun obtainGigaChatToken(authKey: String): String {
-        val cached = gigaChatToken.get()
-        if (cached != null && System.currentTimeMillis() < cached.second - 60_000) {
-            return cached.first
         }
 
-        val url = URL("https://ngw.devices.sberbank.ru:9443/api/v2/oauth")
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 12000
-            readTimeout = 15000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("RqUID", UUID.randomUUID().toString())
-            setRequestProperty("Authorization", "Basic $authKey")
-        }
-
-        try {
-            connection.outputStream.use { it.write("scope=GIGACHAT_API_PERS".toByteArray(Charsets.UTF_8)) }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-
-            if (code !in 200..299) {
-                throw IllegalStateException("GigaChat OAuth HTTP $code: ${responseText.take(150)}")
+        if (keys.gigachat.isNotBlank()) {
+            try {
+                val text = CloudProviders.callGigaChat(keys.gigachat, messages, system)
+                return LlmReply(text, "GigaChat")
+            } catch (e: Exception) {
+                errors += "GigaChat: ${e.message}"
             }
+        }
 
-            val json = JSONObject(responseText)
-            val token = json.optString("access_token")
-            if (token.isBlank()) throw IllegalStateException("GigaChat не вернул access_token")
-            val expiresIn = json.optLong("expires_at", 0L).let { at ->
-                if (at > 1_000_000_000_000L) at else System.currentTimeMillis() + 25 * 60 * 1000L
+        if (keys.customUrl.isNotBlank()) {
+            try {
+                val text = CloudProviders.callCustom(keys.customUrl, keys.customKey, messages, system)
+                return LlmReply(text, "Custom")
+            } catch (e: Exception) {
+                errors += "Custom: ${e.message}"
             }
-            gigaChatToken.set(token to expiresIn)
-            return token
-        } finally {
-            connection.disconnect()
         }
+
+        val msg = if (errors.isEmpty()) {
+            "Нет ни одного настроенного облачного ключа. Добавь Groq / Gemini / GigaChat в настройках."
+        } else {
+            "Все облачные провайдеры недоступны:\n" + errors.joinToString("\n")
+        }
+        throw IllegalStateException(msg)
     }
 
-    private fun callBackend(
-        messages: List<RouterMessage>,
-        memories: List<MemoryEntry>,
-        toolResults: List<AgentToolResult>,
-        token: String
-    ): RouterResult {
-        val chatMessages = messages.map { ChatMessage(it.role, it.content) }
-        val response = JarvisApi.send(backendUrl, token, chatMessages, memories, toolResults)
-        return RouterResult(
-            reply = response.reply,
-            provider = LlmProvider.GROQ, // backend currently uses Groq
-            model = "jarvis-backend",
-            toolCalls = response.toolCalls
-        )
+    private suspend fun callLocal(messages: List<Pair<String, String>>): LlmReply {
+        val text = localEngine.reply(messages)
+        return LlmReply(text = text, providerUsed = "Local", isLocal = true)
     }
 
-    private fun buildOpenAiBody(
-        model: String,
-        messages: List<RouterMessage>,
-        memories: List<MemoryEntry>,
-        toolResults: List<AgentToolResult>
-    ): String {
-        val systemParts = mutableListOf(
-            "Ты — JARVIS, русскоязычный личный ИИ-агент на Android. Отвечай кратко и по делу."
-        )
-        if (memories.isNotEmpty()) {
-            systemParts += "Память пользователя:\n" + memories.takeLast(20).joinToString("\n") { "- ${it.label}: ${it.value}" }
-        }
-        if (toolResults.isNotEmpty()) {
-            systemParts += "Результаты действий на телефоне:\n" +
-                toolResults.joinToString("\n") { "- ${it.name}: ${it.result}" }
-        }
+    private fun isOnline(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+               caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
 
-        val array = JSONArray()
-        array.put(JSONObject().put("role", "system").put("content", systemParts.joinToString("\n\n")))
-        messages.takeLast(16).forEach { msg ->
-            array.put(JSONObject().put("role", msg.role).put("content", msg.content.take(3500)))
+    fun availableProviders(): List<AiProvider> {
+        val keys = keyStore.load()
+        return buildList {
+            if (keys.groq.isNotBlank()) add(AiProvider.GROQ)
+            if (keys.gemini.isNotBlank()) add(AiProvider.GEMINI)
+            if (keys.gigachat.isNotBlank()) add(AiProvider.GIGACHAT)
+            if (keys.customUrl.isNotBlank()) add(AiProvider.CUSTOM)
         }
-
-        return JSONObject()
-            .put("model", model)
-            .put("messages", array)
-            .put("max_tokens", 1024)
-            .put("temperature", 0.7)
-            .toString()
     }
 }
