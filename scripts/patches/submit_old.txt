@@ -1,0 +1,31 @@
+if (token.isBlank()) {
+                            val warning = "Подключение JARVIS не настроено. Нужен клиентский токен сервера; он хранится только в защищённом хранилище телефона."
+                            messages = (updated + ChatMessage("assistant", warning)).takeLast(20)
+                            historyStore.save(messages)
+                        } else {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val first = withContext(Dispatchers.IO) {
+                                        JarvisApi.send(BACKEND_URL, token, updated, memoryStore.load())
+                                    }
+                                    val answer = if (first.toolCalls.isNotEmpty()) {
+                                        val results = first.toolCalls.map { call ->
+                                            AgentToolResult(call.name, executeAgentTool(call.name, call.arguments))
+                                        }
+                                        withContext(Dispatchers.IO) {
+                                            JarvisApi.send(BACKEND_URL, token, updated, memoryStore.load(), results).reply
+                                        }
+                                    } else first.reply
+                                    messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
+                                    historyStore.save(messages)
+                                    if (voiceReplies) speakAnswer(answer)
+                                } catch (e: Exception) {
+                                    val error = e.message ?: "Не удалось связаться с сервером"
+                                    messages = (updated + ChatMessage("assistant", "Ошибка: $error")).takeLast(20)
+                                    historyStore.save(messages)
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }

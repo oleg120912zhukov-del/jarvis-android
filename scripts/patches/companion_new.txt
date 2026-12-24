@@ -1,0 +1,4 @@
+    companion object {
+        const val ACTION_ASSISTANT_LAUNCH = "com.jarvis.assistant.ACTION_ASSISTANT_LAUNCH"
+        const val EXTRA_START_VOICE_INPUT = "extra_start_voice_input"
+    }

@@ -1,0 +1,45 @@
+busy = true
+                        scope.launch {
+                            try {
+                                val routerMessages = updated.map { RouterMessage(it.role, it.content) }
+                                val first = withContext(Dispatchers.IO) {
+                                    llmRouter.chat(routerMessages, memoryStore.load())
+                                }
+                                var answer = first.reply
+                                var usedProvider = first.provider
+                                if (first.toolCalls.isNotEmpty()) {
+                                    val results = first.toolCalls.map { call ->
+                                        AgentToolResult(call.name, executeAgentTool(call.name, call.arguments))
+                                    }
+                                    val second = withContext(Dispatchers.IO) {
+                                        llmRouter.chat(routerMessages, memoryStore.load(), results)
+                                    }
+                                    answer = second.reply
+                                    usedProvider = second.provider
+                                } else if (usedProvider == LlmProvider.LOCAL) {
+                                    val parsed = try { JSONObject(answer) } catch (_: Exception) { JSONObject() }
+                                    val toolName = parsed.optString("tool")
+                                    val allowed = setOf(
+                                        "launch_installed_app", "open_settings", "media_volume",
+                                        "search_youtube", "prepare_message_share", "prepare_telegram_message",
+                                        "prepare_whatsapp_message", "search_contacts", "open_contact_dialer", "read_screen"
+                                    )
+                                    answer = if (toolName in allowed) {
+                                        val args = parsed.optJSONObject("arguments") ?: JSONObject()
+                                        "Результат: " + executeAgentTool(toolName, args)
+                                    } else {
+                                        parsed.optString("reply").takeIf { it.isNotBlank() } ?: answer
+                                    }
+                                }
+                                statusText = "Ответ от ${usedProvider.displayName}"
+                                messages = (updated + ChatMessage("assistant", answer)).takeLast(20)
+                                historyStore.save(messages)
+                                if (voiceReplies) speakAnswer(answer)
+                            } catch (e: Exception) {
+                                val error = e.message ?: "Не удалось получить ответ"
+                                messages = (updated + ChatMessage("assistant", "Ошибка: $error")).takeLast(20)
+                                historyStore.save(messages)
+                            } finally {
+                                busy = false
+                            }
+                        }
