@@ -4,13 +4,11 @@ MA=app/src/main/java/com/jarvis/assistant/MainActivity.kt
 SIZE=$(wc -c < "$MA" || echo 0)
 echo "Current MainActivity size: $SIZE"
 GOOD=cdef672fa72ba963271a030901e6c950527c941f
-# Always restore from known-good stage-1 full UI source, then apply compile patches
 echo "Restoring MainActivity from $GOOD"
 git show "$GOOD:$MA" > "$MA"
 
 python3 << 'PY'
 from pathlib import Path
-import re
 
 p = Path("app/src/main/java/com/jarvis/assistant/MainActivity.kt")
 text = p.read_text()
@@ -27,6 +25,7 @@ if "ACTION_ASSISTANT_LAUNCH" not in text:
     if old not in text:
         raise SystemExit("companion block not found")
     text = text.replace(old, new, 1)
+    print("added ACTION_ASSISTANT_LAUNCH")
 
 # 2) public types
 for name in ["ChatMessage", "MemoryEntry", "AgentToolCall", "AgentToolResult", "AgentResponse"]:
@@ -39,38 +38,17 @@ idxs = [i for i, l in enumerate(lines) if l.strip() == 'private var pendingConta
 if len(idxs) >= 2:
     del lines[idxs[-1]]
     text = ''.join(lines)
+    print("removed duplicate pendingContactQuery")
 
-# 4) Fix bottomBar: Surface with border sometimes fails overload resolution.
-#    Replace with simple Box + Column that always compiles.
-old_bottom = '''                    bottomBar = {
-                        // NOTE: rest of UI preserved from original - simplified for this commit to restore functionality
-                        Surface(
-                            tonalElevation = 0.dp,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x66F4C8DC)),
-                            color = Color(0xA82A252D),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    OutlinedTextField(
-                                        value = draft,
-                                        onValueChange = { draft = it },
-                                        modifier = Modifier.weight(1f),
-                                        placeholder = { Text("Спроси JARVIS…") },
-                                        singleLine = true
-                                    )
-                                    IconButton(onClick = { requestVoiceInput(fromAssistant = false) }) {
-                                        Icon(Icons.Filled.Mic, contentDescription = "Голос")
-                                    }
-                                    IconButton(onClick = { submitMessage(draft) }, enabled = !busy) {
-                                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Отправить")
-                                    }
-                                }
-                            }
-                        }
-                    }'''
+# 4) Replace entire bottomBar block up to Scaffold content lambda
+start = text.find("bottomBar = {")
+if start < 0:
+    raise SystemExit("bottomBar not found")
+end = text.find(") { padding ->", start)
+if end < 0:
+    raise SystemExit("Scaffold content lambda not found after bottomBar")
 
-new_bottom = '''                    bottomBar = {
+new_bottom = '''bottomBar = {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -96,25 +74,18 @@ new_bottom = '''                    bottomBar = {
                                 }
                             }
                         }
-                    }'''
+                    }
+                '''
 
-if old_bottom in text:
-    text = text.replace(old_bottom, new_bottom, 1)
-    print("patched bottomBar")
-else:
-    # softer match: replace Surface(...border...) block inside bottomBar
-    pattern = r"bottomBar = \{[\s\S]*?Surface\([\s\S]*?\) \{[\s\S]*?Column\(modifier = Modifier\.fillMaxWidth\(\)\.padding\(12\.dp\)\) \{[\s\S]*?\}\s*\}\s*\}"
-    m = re.search(pattern, text)
-    if not m:
-        raise SystemExit("bottomBar block not found for patch")
-    text = text[:m.start()] + new_bottom + text[m.end():]
-    print("patched bottomBar via regex")
+text = text[:start] + new_bottom + text[end:]
+print("patched bottomBar")
 
-# 5) Fix LazyColumn .align (BoxScope only) — causes cascade errors
+# 5) Fix LazyColumn .align (not valid outside BoxScope)
 text = text.replace(
     "modifier = Modifier.fillMaxWidth(0.92f).align(if (isUser) Alignment.End else Alignment.Start)",
     "modifier = Modifier.fillMaxWidth()",
 )
+print("patched LazyColumn align")
 
 p.write_text(text)
 print("MainActivity size:", p.stat().st_size)
@@ -123,11 +94,12 @@ print("MainActivity size:", p.stat().st_size)
 lr = Path("app/src/main/java/com/jarvis/assistant/LlmRouter.kt")
 if lr.exists():
     t = lr.read_text()
-    t = t.replace("\nclass LlmRouter(", "\ninternal class LlmRouter(", 1)
-    t = t.replace("\ndata class RouterMessage", "\ninternal data class RouterMessage", 1)
-    t = t.replace("\ndata class RouterResult", "\ninternal data class RouterResult", 1)
-    t = t.replace("internal internal ", "internal ")
-    # avoid double-internal on already-internal files
+    if "\ninternal class LlmRouter(" not in t:
+        t = t.replace("\nclass LlmRouter(", "\ninternal class LlmRouter(", 1)
+    if "\ninternal data class RouterMessage" not in t:
+        t = t.replace("\ndata class RouterMessage", "\ninternal data class RouterMessage", 1)
+    if "\ninternal data class RouterResult" not in t:
+        t = t.replace("\ndata class RouterResult", "\ninternal data class RouterResult", 1)
     while "internal internal " in t:
         t = t.replace("internal internal ", "internal ")
     lr.write_text(t)
