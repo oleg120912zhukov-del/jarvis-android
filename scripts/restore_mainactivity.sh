@@ -3,7 +3,10 @@ set -euo pipefail
 MA=app/src/main/java/com/jarvis/assistant/MainActivity.kt
 APPLY=scripts/apply_video_keys_ui.py
 
-if [[ -f scripts/apply_video_keys_ui.py.a ]]; then
+# Decode apply script from base64 halves
+if [[ -f scripts/apply.b64.0 ]]; then
+  cat scripts/apply.b64.0 scripts/apply.b64.1 | base64 -d > "$APPLY"
+elif [[ -f scripts/apply_video_keys_ui.py.a ]]; then
   if [[ -f scripts/apply_video_keys_ui.py.b ]]; then
     cat scripts/apply_video_keys_ui.py.a scripts/apply_video_keys_ui.py.b > "$APPLY"
   else
@@ -11,9 +14,15 @@ if [[ -f scripts/apply_video_keys_ui.py.a ]]; then
   fi
 fi
 
-if [[ -f "$MA" ]] && grep -q "console.groq.com/keys" "$MA" && grep -q "ACTION_ASSISTANT_LAUNCH" "$MA" && grep -q "0xFF7AD7FF" "$MA"; then
-  echo "MainActivity already complete ($(wc -c < "$MA") bytes)"
-  exit 0
+if [[ -f "$MA" ]] && grep -q "console.groq.com/keys" "$MA" && grep -q "ACTION_ASSISTANT_LAUNCH" "$MA" && grep -q "0xFF7AD7FF" "$MA" && ! grep -q 'private var pendingContactQuery = ""' "$MA" || true; then
+  # Check duplicate count
+  if [[ -f "$MA" ]] && grep -q "console.groq.com/keys" "$MA" && grep -q "ACTION_ASSISTANT_LAUNCH" "$MA" && grep -q "0xFF7AD7FF" "$MA"; then
+    cnt=$(grep -c 'private var pendingContactQuery = ""' "$MA" || true)
+    if [[ "$cnt" -le 1 ]]; then
+      echo "MainActivity already complete ($(wc -c < "$MA") bytes)"
+      exit 0
+    fi
+  fi
 fi
 
 if ! git cat-file -e cdef672:app/src/main/java/com/jarvis/assistant/MainActivity.kt 2>/dev/null; then
