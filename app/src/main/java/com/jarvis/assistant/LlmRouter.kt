@@ -11,9 +11,9 @@ import java.net.URL
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
-data class RouterMessage(val role: String, val content: String)
+internal data class RouterMessage(val role: String, val content: String)
 
-data class RouterResult(
+internal data class RouterResult(
     val reply: String,
     val provider: LlmProvider,
     val model: String? = null,
@@ -24,7 +24,7 @@ data class RouterResult(
  * Hybrid router: tries cloud providers in order, then falls back to local model.
  * Order for Hybrid/Cloud: Groq → Gemini → GigaChat → Local.
  */
-class LlmRouter(
+internal class LlmRouter(
     private val context: Context,
     private val keysStore: ApiKeysStore,
     private val localEngine: LocalLlmEngine,
