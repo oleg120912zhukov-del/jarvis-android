@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
-import android.provider.ContactsContract
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
@@ -33,11 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -51,7 +45,6 @@ import javax.crypto.spec.GCMParameterSpec
 
 private const val BACKEND_URL = "https://jarvis-gpt-backend.onrender.com"
 private const val KEY_ALIAS = "jarvis-client-token-key"
-private const val HISTORY_KEY_ALIAS = "jarvis-chat-history-key"
 private const val MEMORY_KEY_ALIAS = "jarvis-long-term-memory-key"
 
 data class ChatMessage(val role: String, val content: String)
@@ -59,7 +52,6 @@ data class MemoryEntry(val id: String, val label: String, val value: String)
 data class AgentToolCall(val name: String, val arguments: JSONObject)
 data class AgentToolResult(val name: String, val result: String)
 data class AgentResponse(val reply: String, val toolCalls: List<AgentToolCall>)
-private data class PhoneContact(val name: String, val number: String)
 
 class MainActivity : ComponentActivity() {
     private var recognizedText by mutableStateOf("")
@@ -72,11 +64,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var memoryStore: SecureMemoryStore
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
-    private lateinit var supertonicEngine: SupertonicTtsEngine
     private lateinit var localLlmEngine: LocalLlmEngine
     private lateinit var apiKeysStore: ApiKeysStore
     private lateinit var llmRouter: LlmRouter
-    private val ttsExecutor = Executors.newSingleThreadExecutor()
 
     private val audioPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -103,7 +93,6 @@ class MainActivity : ComponentActivity() {
         tokenStore = SecureTokenStore(this)
         historyStore = SecureChatHistoryStore(this)
         memoryStore = SecureMemoryStore(this)
-        supertonicEngine = SupertonicTtsEngine(this)
         localLlmEngine = LocalLlmEngine(this)
         apiKeysStore = ApiKeysStore(this)
         llmRouter = LlmRouter(
@@ -335,9 +324,7 @@ class MainActivity : ComponentActivity() {
                                 Surface(
                                     color = if (isUser) Color(0xFF513443) else Color(0xFF302B31),
                                     shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-                                    modifier = Modifier.fillMaxWidth(0.92f).align(
-                                        if (isUser) Alignment.End else Alignment.Start
-                                    )
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
                                         msg.content,
