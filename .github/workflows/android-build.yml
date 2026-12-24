@@ -22,65 +22,43 @@ jobs:
       - name: Restore full MainActivity from stage-1 if stripped
         run: |
           set -euo pipefail
-          MA="app/src/main/java/com/jarvis/assistant/MainActivity.kt"
-          SIZE=$(wc -c < "$MA" || echo 0)
+          MA=app/src/main/java/com/jarvis/assistant/MainActivity.kt
+          SIZE=$(wc -c < "$MA")
           echo "Current MainActivity size: $SIZE"
-          # If file is incomplete (< 40KB), restore from known-good stage-1 commit
           if [ "$SIZE" -lt 40000 ]; then
             GOOD=cdef672fa72ba963271a030901e6c950527c941f
             echo "Restoring MainActivity from $GOOD"
             git show "$GOOD:$MA" > "$MA"
           fi
-          python3 << 'PY'
-          from pathlib import Path
-          p = Path("app/src/main/java/com/jarvis/assistant/MainActivity.kt")
-          text = p.read_text()
-
-          # ACTION_ASSISTANT_LAUNCH
-          if "ACTION_ASSISTANT_LAUNCH" not in text:
-              old = '''    companion object {
-        const val EXTRA_START_VOICE_INPUT = "extra_start_voice_input"
-    }'''
-              new = '''    companion object {
-        const val ACTION_ASSISTANT_LAUNCH = "com.jarvis.assistant.ACTION_ASSISTANT_LAUNCH"
-        const val EXTRA_START_VOICE_INPUT = "extra_start_voice_input"
-    }'''
-              if old in text:
-                  text = text.replace(old, new, 1)
-
-          # remove duplicate pendingContactQuery
-          lines = text.splitlines(keepends=True)
-          idxs = [i for i, l in enumerate(lines) if l.strip() == 'private var pendingContactQuery = ""']
-          if len(idxs) >= 2:
-              del lines[idxs[-1]]
-              text = ''.join(lines)
-
-          # public types for LlmRouter visibility
-          for name in ["ChatMessage", "MemoryEntry", "AgentToolCall", "AgentToolResult", "AgentResponse"]:
-              text = text.replace(f"internal data class {name}", f"data class {name}")
-          text = text.replace("internal object JarvisApi", "object JarvisApi")
-
-          p.write_text(text)
-          print("MainActivity ready:", p.stat().st_size, "bytes")
-          PY
-
+          # ACTION_ASSISTANT_LAUNCH if missing
+          if ! grep -q ACTION_ASSISTANT_LAUNCH "$MA"; then
+            sed -i 's/const val EXTRA_START_VOICE_INPUT/const val ACTION_ASSISTANT_LAUNCH = "com.jarvis.assistant.ACTION_ASSISTANT_LAUNCH"\n        const val EXTRA_START_VOICE_INPUT/' "$MA"
+          fi
+          # public types (drop internal keyword on key data classes)
+          sed -i 's/^internal data class ChatMessage/data class ChatMessage/' "$MA"
+          sed -i 's/^internal data class MemoryEntry/data class MemoryEntry/' "$MA"
+          sed -i 's/^internal data class AgentToolCall/data class AgentToolCall/' "$MA"
+          sed -i 's/^internal data class AgentToolResult/data class AgentToolResult/' "$MA"
+          sed -i 's/^internal data class AgentResponse/data class AgentResponse/' "$MA"
+          sed -i 's/^internal object JarvisApi/object JarvisApi/' "$MA"
           # LlmRouter internal
-          python3 << 'PY'
-          from pathlib import Path
-          p = Path("app/src/main/java/com/jarvis/assistant/LlmRouter.kt")
-          if not p.exists():
-              raise SystemExit("LlmRouter.kt missing")
-          t = p.read_text()
-          if "\nclass LlmRouter(" in t and "\ninternal class LlmRouter(" not in t:
-              t = t.replace("\nclass LlmRouter(", "\ninternal class LlmRouter(", 1)
-          if "\ndata class RouterMessage" in t and "\ninternal data class RouterMessage" not in t:
-              t = t.replace("\ndata class RouterMessage", "\ninternal data class RouterMessage", 1)
-          if "\ndata class RouterResult" in t and "\ninternal data class RouterResult" not in t:
-              t = t.replace("\ndata class RouterResult", "\ninternal data class RouterResult", 1)
-          t = t.replace("internal internal ", "internal ")
-          p.write_text(t)
-          print("LlmRouter ready")
-          PY
+          LR=app/src/main/java/com/jarvis/assistant/LlmRouter.kt
+          if [ -f "$LR" ]; then
+            sed -i 's/^class LlmRouter(/internal class LlmRouter(/' "$LR"
+            sed -i 's/^data class RouterMessage/internal data class RouterMessage/' "$LR"
+            sed -i 's/^data class RouterResult/internal data class RouterResult/' "$LR"
+            sed -i 's/internal internal /internal /g' "$LR"
+          fi
+          # drop second pendingContactQuery if present
+          python3 -c "
+from pathlib import Path
+p=Path('$MA'); t=p.read_text(); lines=t.splitlines(True)
+idxs=[i for i,l in enumerate(lines) if l.strip()=='private var pendingContactQuery = \"\"']
+print('pending decls', idxs)
+if len(idxs)>=2:
+    del lines[idxs[-1]]; p.write_text(''.join(lines)); print('removed dup')
+print('MainActivity size', p.stat().st_size)
+"
 
       - name: Restore persistent signing key
         env:
