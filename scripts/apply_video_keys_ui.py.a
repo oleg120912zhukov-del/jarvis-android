@@ -4,8 +4,18 @@ from pathlib import Path
 p = Path("app/src/main/java/com/jarvis/assistant/MainActivity.kt")
 ma = p.read_text()
 
-if "console.groq.com/keys" in ma and "0xFF7AD7FF" in ma and "Чат" in ma:
-    print("already applied")
+if "console.groq.com/keys" in ma and "0xFF7AD7FF" in ma and "Чат" in ma and "ACTION_ASSISTANT_LAUNCH" in ma:
+    # still ensure companion has the constant
+    if "const val ACTION_ASSISTANT_LAUNCH" not in ma:
+        ma = ma.replace(
+            "    companion object {\n        const val EXTRA_START_VOICE_INPUT",
+            "    companion object {\n        const val ACTION_ASSISTANT_LAUNCH = \"com.jarvis.assistant.ACTION_ASSISTANT_LAUNCH\"\n        const val EXTRA_START_VOICE_INPUT",
+            1,
+        )
+        p.write_text(ma)
+        print("added ACTION_ASSISTANT_LAUNCH")
+    else:
+        print("already applied")
     raise SystemExit(0)
 
 old_dialog = (
@@ -200,11 +210,22 @@ if "import androidx.compose.foundation.layout.offset" not in ma:
         1,
     )
 
+# Always ensure ACTION_ASSISTANT_LAUNCH is in companion
+if "const val ACTION_ASSISTANT_LAUNCH" not in ma:
+    if "const val EXTRA_START_VOICE_INPUT" in ma:
+        ma = ma.replace(
+            "        const val EXTRA_START_VOICE_INPUT",
+            "        const val ACTION_ASSISTANT_LAUNCH = \"com.jarvis.assistant.ACTION_ASSISTANT_LAUNCH\"\n        const val EXTRA_START_VOICE_INPUT",
+            1,
+        )
+    else:
+        raise SystemExit("companion EXTRA_START_VOICE_INPUT not found")
+
 for name in ["ChatMessage", "MemoryEntry", "AgentToolCall", "AgentToolResult", "AgentResponse"]:
     ma = ma.replace(f"private data class {name}", f"data class {name}")
 ma = ma.replace("private object JarvisApi", "object JarvisApi")
 
 p.write_text(ma)
 print("applied", p.stat().st_size)
-for m in ["console.groq.com/keys", "Чат", "0xFF7AD7FF"]:
+for m in ["console.groq.com/keys", "Чат", "0xFF7AD7FF", "ACTION_ASSISTANT_LAUNCH"]:
     assert m in ma, m
