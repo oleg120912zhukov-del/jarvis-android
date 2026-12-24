@@ -39,8 +39,11 @@ if "ACTION_ASSISTANT_LAUNCH" not in ma:
         raise SystemExit("companion not found")
     ma = ma.replace(old_c, new_c, 1)
 
+# Shared types must be public so LlmRouter (separate file) can use them
 for name in ["ChatMessage", "MemoryEntry", "AgentToolCall", "AgentToolResult", "AgentResponse"]:
+    ma = ma.replace(f"private data class {name}", f"data class {name}")
     ma = ma.replace(f"internal data class {name}", f"data class {name}")
+ma = ma.replace("private object JarvisApi", "object JarvisApi")
 ma = ma.replace("internal object JarvisApi", "object JarvisApi")
 
 if "import org.json.JSONObject" not in ma:
@@ -60,6 +63,13 @@ if len(idxs) >= 2:
 for marker in ["Расскажи, что нужно", "Ключ API", "FFEAF2", "llmRouter.chat"]:
     if marker not in ma:
         raise SystemExit(f"marker missing: {marker}")
+
+# Sanity: types must not be private
+for name in ["ChatMessage", "MemoryEntry", "AgentToolCall", "AgentToolResult", "AgentResponse"]:
+    if f"private data class {name}" in ma:
+        raise SystemExit(f"still private: {name}")
+if "private object JarvisApi" in ma:
+    raise SystemExit("JarvisApi still private")
 
 p.write_text(ma)
 print("MainActivity ready:", p.stat().st_size)
