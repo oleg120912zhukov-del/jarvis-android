@@ -1,0 +1,75 @@
+name: Restore MainActivity
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore MainActivity from stage-1
+        run: |
+          set -euo pipefail
+          GOOD=cdef672fa72ba963271a030901e6c950527c941f
+          git show "$GOOD:app/src/main/java/com/jarvis/assistant/MainActivity.kt" > /tmp/MainActivity.kt
+
+          python3 << 'PY'
+          from pathlib import Path
+          text = Path("/tmp/MainActivity.kt").read_text()
+
+          old = '''    companion object {
+        const val EXTRA_START_VOICE_INPUT = "extra_start_voice_input"
+    }'''
+          new = '''    companion object {
+        const val ACTION_ASSISTANT_LAUNCH = "com.jarvis.assistant.ACTION_ASSISTANT_LAUNCH"
+        const val EXTRA_START_VOICE_INPUT = "extra_start_voice_input"
+    }'''
+          if old not in text:
+              raise SystemExit("companion block not found")
+          text = text.replace(old, new, 1)
+
+          lines = text.splitlines(keepends=True)
+          idxs = [i for i, l in enumerate(lines) if l.strip() == 'private var pendingContactQuery = ""']
+          if len(idxs) >= 2:
+              del lines[idxs[-1]]
+              text = ''.join(lines)
+
+          for name in ["ChatMessage", "MemoryEntry", "AgentToolCall", "AgentToolResult", "AgentResponse"]:
+              text = text.replace(f"internal data class {name}", f"data class {name}")
+          text = text.replace("internal object JarvisApi", "object JarvisApi")
+
+          Path("app/src/main/java/com/jarvis/assistant/MainActivity.kt").write_text(text)
+          print("restored", len(text), "bytes")
+          PY
+
+      - name: Ensure LlmRouter is internal
+        run: |
+          python3 << 'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/jarvis/assistant/LlmRouter.kt")
+          t = p.read_text()
+          t2 = t.replace("\nclass LlmRouter(", "\ninternal class LlmRouter(", 1)
+          t2 = t2.replace("\ndata class RouterMessage", "\ninternal data class RouterMessage", 1)
+          t2 = t2.replace("\ndata class RouterResult", "\ninternal data class RouterResult", 1)
+          # avoid double internal
+          t2 = t2.replace("internal internal ", "internal ")
+          p.write_text(t2)
+          print("LlmRouter visibility ok")
+          PY
+
+      - name: Commit and push
+        run: |
+          git config user.name "jarvis-restore-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add app/src/main/java/com/jarvis/assistant/MainActivity.kt app/src/main/java/com/jarvis/assistant/LlmRouter.kt
+          git diff --cached --stat
+          git commit -m "restore: full MainActivity from stage-1 + compile fixes (ACTION, visibility, no dup field)" || echo "nothing to commit"
+          git push origin HEAD:main
