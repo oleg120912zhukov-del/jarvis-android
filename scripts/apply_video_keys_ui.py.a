@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+from pathlib import Path
+
+p = Path("app/src/main/java/com/jarvis/assistant/MainActivity.kt")
+ma = p.read_text()
+
+if "console.groq.com/keys" in ma and "0xFF7AD7FF" in ma and "Чат" in ma:
+    print("already applied")
+    raise SystemExit(0)
+
+old_dialog = (
+"                                OutlinedTextField(\n"
+"                                    value = groqKeyDraft,\n"
+"                                    onValueChange = { groqKeyDraft = it },\n"
+"                                    modifier = Modifier.fillMaxWidth(),\n"
+"                                    label = { Text(\"Groq API Key\") },\n"
+"                                    singleLine = true,\n"
+"                                    visualTransformation = PasswordVisualTransformation(),\n"
+"                                    supportingText = { Text(\"console.groq.com\") }\n"
+"                                )\n"
+"                                OutlinedTextField(\n"
+"                                    value = geminiKeyDraft,\n"
+"                                    onValueChange = { geminiKeyDraft = it },\n"
+"                                    modifier = Modifier.fillMaxWidth(),\n"
+"                                    label = { Text(\"Gemini API Key\") },\n"
+"                                    singleLine = true,\n"
+"                                    visualTransformation = PasswordVisualTransformation(),\n"
+"                                    supportingText = { Text(\"aistudio.google.com\") }\n"
+"                                )\n"
+"                                OutlinedTextField(\n"
+"                                    value = gigaKeyDraft,\n"
+"                                    onValueChange = { gigaKeyDraft = it },\n"
+"                                    modifier = Modifier.fillMaxWidth(),\n"
+"                                    label = { Text(\"GigaChat Auth Key (Base64)\") },\n"
+"                                    singleLine = true,\n"
+"                                    visualTransformation = PasswordVisualTransformation(),\n"
+"                                    supportingText = { Text(\"developers.sber.ru\") }\n"
+"                                )"
+)
+
+new_dialog = (
+"                                Text(\n"
+"                                    \"Groq · основная быстрая модель\",\n"
+"                                    style = MaterialTheme.typography.titleSmall,\n"
+"                                    color = Color(0xFFFFEAF2)\n"
+"                                )\n"
+"                                Text(\n"
+"                                    \"1. Откройте https://console.groq.com/keys\\n\" +\n"
+"                                        \"2. Войдите через Google или почту\\n\" +\n"
+"                                        \"3. Create API Key → любое имя, например «jarvis»\\n\" +\n"
+"                                        \"4. Сразу скопируйте ключ (gsk_…) — больше не покажется\",\n"
+"                                    style = MaterialTheme.typography.bodySmall,\n"
+"                                    color = MaterialTheme.colorScheme.onSurfaceVariant\n"
+"                                )\n"
+"                                OutlinedTextField(\n"
+"                                    value = groqKeyDraft,\n"
+"                                    onValueChange = { groqKeyDraft = it },\n"
+"                                    modifier = Modifier.fillMaxWidth(),\n"
+"                                    label = { Text(\"Groq API Key\") },\n"
+"                                    singleLine = true,\n"
+"                                    visualTransformation = PasswordVisualTransformation()\n"
+"                                )\n"
+"                                Spacer(Modifier.height(8.dp))\n"
+"                                Text(\n"
+"                                    \"Gemini · запасная цепочка\",\n"
+"                                    style = MaterialTheme.typography.titleSmall,\n"
+"                                    color = Color(0xFFFFEAF2)\n"
+"                                )\n"
+"                                Text(\n"
+"                                    \"1. Откройте https://aistudio.google.com/apikey\\n\" +\n"
+"                                        \"2. Войдите аккаунтом Google\\n\" +\n"
+"                                        \"3. Create API key → проект\\n\" +\n"
+"                                        \"4. Скопируйте ключ (AIza…)\",\n"
+"                                    style = MaterialTheme.typography.bodySmall,\n"
+"                                    color = MaterialTheme.colorScheme.onSurfaceVariant\n"
+"                                )\n"
+"                                OutlinedTextField(\n"
+"                                    value = geminiKeyDraft,\n"
+"                                    onValueChange = { geminiKeyDraft = it },\n"
+"                                    modifier = Modifier.fillMaxWidth(),\n"
+"                                    label = { Text(\"Gemini API Key\") },\n"
+"                                    singleLine = true,\n"
+"                                    visualTransformation = PasswordVisualTransformation()\n"
+"                                )\n"
+"                                Spacer(Modifier.height(8.dp))\n"
+"                                Text(\n"
+"                                    \"GigaChat · бесплатно и без VPN (Россия)\",\n"
+"                                    style = MaterialTheme.typography.titleSmall,\n"
+"                                    color = Color(0xFFFFEAF2)\n"
+"                                )\n"
+"                                Text(\n"
+"                                    \"1. Откройте https://developers.sber.ru/studio и войдите по Сбер ID\\n\" +\n"
+"                                        \"2. Создайте проект «GigaChat API» и примите соглашение\\n\" +\n"
+"                                        \"3. Настройки API → Получить ключ → Authorization key\\n\" +\n"
+"                                        \"4. Бесплатно 365 млн токенов на 12 месяцев\",\n"
+"                                    style = MaterialTheme.typography.bodySmall,\n"
+"                                    color = MaterialTheme.colorScheme.onSurfaceVariant\n"
+"                                )\n"
+"                                OutlinedTextField(\n"
+"                                    value = gigaKeyDraft,\n"
+"                                    onValueChange = { gigaKeyDraft = it },\n"
+"                                    modifier = Modifier.fillMaxWidth(),\n"
+"                                    label = { Text(\"GigaChat Authorization key\") },\n"
+"                                    singleLine = true,\n"
+"                                    visualTransformation = PasswordVisualTransformation()\n"
+"                                )"
+)
+
+if old_dialog not in ma:
+    raise SystemExit("AI fields block not found")
+ma = ma.replace(old_dialog, new_dialog, 1)
+
+old_title = (
+"                            title = {\n"
+"                                Column(horizontalAlignment = Alignment.CenterHorizontally) {\n"
+"                                    Text(\"JARVIS\", style = MaterialTheme.typography.titleLarge)\n"
+"                                    Text(\n"
+"                                        if (busy) \"Выполняю запрос…\" else statusText,\n"
+"                                        style = MaterialTheme.typography.labelSmall,\n"
+"                                        color = MaterialTheme.colorScheme.onSurfaceVariant\n"
+"                                    )\n"
+"                                }\n"
+"                            },"
+)
+
+new_title = (
+"                            title = {\n"
+"                                Column(\n"
+"                                    horizontalAlignment = Alignment.Start,\n"
+"                                    modifier = Modifier.fillMaxWidth()\n"
+"                                ) {\n"
+"                                    Row(\n"
+"                                        verticalAlignment = Alignment.CenterVertically,\n"
+"                                        horizontalArrangement = Arrangement.Start\n"
+"                                    ) {\n"
+"                                        Box(\n"
+"                                            modifier = Modifier\n"
+"                                                .size(28.dp)\n"
+"                                                .background(\n"
+"                                                    brush = Brush.radialGradient(\n"
+"                                                        colors = listOf(\n"
+"                                                            Color(0xFF7AD7FF),\n"
+"                                                            Color(0xFF6E63FF),\n"
+"                                                            Color(0xFF1B2430)\n"
+"                                                        )\n"
+"                                                    ),\n"
+"                                                    shape = androidx.compose.foundation.shape.CircleShape\n"
+"                                                ),\n"
+"                                            contentAlignment = Alignment.Center\n"
+"                                        ) {\n"
+"                                            Box(\n"
+"                                                modifier = Modifier\n"
+"                                                    .size(10.dp)\n"
+"                                                    .background(\n"
+"                                                        Color(0xFF7AD7FF).copy(alpha = 0.9f),\n"
+"                                                        shape = androidx.compose.foundation.shape.CircleShape\n"
+"                                                    )\n"
+"                                            )\n"
+"                                        }\n"
+"                                        Spacer(Modifier.width(10.dp))\n"
+"                                        Text(\"JARVIS\", style = MaterialTheme.typography.titleLarge)\n"
+"                                    }\n"
+"                                    Row(\n"
+"                                        modifier = Modifier\n"
+"                                            .padding(top = 2.dp, start = 2.dp)\n"
+"                                            .offset(y = (-2).dp),\n"
+"                                        horizontalArrangement = Arrangement.spacedBy(12.dp),\n"
+"                                        verticalAlignment = Alignment.CenterVertically\n"
+"                                    ) {\n"
+"                                        Text(\n"
+"                                            \"Чат\",\n"
+"                                            style = MaterialTheme.typography.labelMedium,\n"
+"                                            color = Color(0xFFFFEAF2),\n"
+"                                            fontWeight = FontWeight.SemiBold\n"
+"                                        )\n"
+"                                        Text(\n"
+"                                            \"Live\",\n"
+"                                            style = MaterialTheme.typography.labelMedium,\n"
+"                                            color = Color(0xFFF0A9C9)\n"
+"                                        )\n"
+"                                    }\n"
+"                                    Text(\n"
+"                                        if (busy) \"Выполняю запрос…\" else statusText,\n"
+"                                        style = MaterialTheme.typography.labelSmall,\n"
+"                                        color = MaterialTheme.colorScheme.onSurfaceVariant,\n"
+"                                        modifier = Modifier.padding(top = 2.dp)\n"
+"                                    )\n"
+"                                }\n"
+"                            },"
+)
+
+if old_title not in ma:
+    raise SystemExit("title block not found")
+ma = ma.replace(old_title, new_title, 1)
+
+if "import androidx.compose.foundation.layout.offset" not in ma:
+    ma = ma.replace(
+        "import androidx.compose.foundation.layout.*",
+        "import androidx.compose.foundation.layout.*\nimport androidx.compose.foundation.layout.offset",
+        1,
+    )
+
+for name in ["ChatMessage", "MemoryEntry", "AgentToolCall", "AgentToolResult", "AgentResponse"]:
+    ma = ma.replace(f"private data class {name}", f"data class {name}")
+ma = ma.replace("private object JarvisApi", "object JarvisApi")
+
+p.write_text(ma)
+print("applied", p.stat().st_size)
+for m in ["console.groq.com/keys", "Чат", "0xFF7AD7FF"]:
+    assert m in ma, m
