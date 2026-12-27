@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -97,7 +96,7 @@ fun MainScaffold() {
                 }
                 composable(MainTab.Dialog.route) { DialogScreen() }
                 composable(MainTab.Memory.route) { MemoryTabScreen() }
-                composable(MainTab.Live.route) { LivePlaceholder() }
+                composable(MainTab.Live.route) { LiveScreen() }
                 composable(MainTab.Skills.route) {
                     SkillsScreen(onOpenScenarios = { navController.navigate(Routes.SCENARIOS) })
                 }
@@ -197,36 +196,6 @@ fun MainScaffold() {
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun LivePlaceholder() {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF061018), Color(0xFF0A1520), Color(0xFF050A10))
-                )
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            GlowingOrb(Modifier.size(180.dp))
-            Text(
-                "Разговор выключен",
-                color = JarvisTheme.TextPrimary,
-                fontSize = 18.sp,
-                modifier = Modifier.padding(top = 24.dp)
-            )
-            Text(
-                "Нажмите «Начать разговор», чтобы говорить без слова активации.",
-                color = JarvisTheme.TextSecondary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 8.dp, start = 40.dp, end = 40.dp)
-            )
         }
     }
 }
