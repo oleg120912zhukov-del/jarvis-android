@@ -1,0 +1,186 @@
+package com.jarvis.assistant.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+
+enum class MainTab(val route: String, val label: String, val icon: ImageVector) {
+    Home("home", "Главная", Icons.Default.Home),
+    Dialog("dialog", "Диалог", Icons.Default.ChatBubbleOutline),
+    Memory("memory", "Память", Icons.Default.Memory),
+    Live("live", "Live", Icons.Default.RecordVoiceOver),
+    Skills("skills", "Навыки", Icons.Default.Apps),
+    More("more", "Ещё", Icons.Default.MoreHoriz)
+}
+
+@Composable
+fun MainScaffold() {
+    val navController = rememberNavController()
+    val backStack by navController.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route ?: MainTab.Dialog.route
+
+    Column(Modifier.fillMaxSize().background(JarvisTheme.BgDeep)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            NavHost(
+                navController = navController,
+                startDestination = MainTab.Dialog.route,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                composable(MainTab.Home.route) { PlaceholderTab("Главная", "Скоро: статус, сводка дня, быстрые действия") }
+                composable(MainTab.Dialog.route) { DialogScreen() }
+                composable(MainTab.Memory.route) { PlaceholderTab("Память", "Скоро: факты, подтверждения, данные") }
+                composable(MainTab.Live.route) { LivePlaceholder() }
+                composable(MainTab.Skills.route) { PlaceholderTab("Навыки", "Скоро: приложения, сценарии, автоматизация") }
+                composable(MainTab.More.route) { PlaceholderTab("Ещё", "Скоро: голос, характер, ИИ, оформление") }
+            }
+        }
+
+        NavigationBar(
+            containerColor = JarvisTheme.NavBg,
+            contentColor = JarvisTheme.NavInactive,
+            tonalElevation = 0.dp,
+            modifier = Modifier.height(72.dp)
+        ) {
+            MainTab.entries.forEach { tab ->
+                val selected = currentRoute == tab.route
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = {
+                        navController.navigate(tab.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    icon = {
+                        if (tab == MainTab.Live) {
+                            // Central mic-style button
+                            Box(
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) Brush.radialGradient(
+                                            listOf(JarvisTheme.Cyan, JarvisTheme.CyanDim)
+                                        ) else Brush.radialGradient(
+                                            listOf(Color(0xFF2A3A4A), Color(0xFF1A2530))
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Mic,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) Color.White else JarvisTheme.TextSecondary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        } else {
+                            Icon(
+                                tab.icon,
+                                contentDescription = tab.label,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    },
+                    label = {
+                        if (tab != MainTab.Live) {
+                            Text(tab.label, fontSize = 10.sp)
+                        }
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = JarvisTheme.NavActive,
+                        selectedTextColor = JarvisTheme.NavActive,
+                        unselectedIconColor = JarvisTheme.NavInactive,
+                        unselectedTextColor = JarvisTheme.NavInactive,
+                        indicatorColor = Color.Transparent
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaceholderTab(title: String, subtitle: String) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(JarvisTheme.BgDeep),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = JarvisTheme.TextPrimary, fontSize = 22.sp)
+            Text(
+                subtitle,
+                color = JarvisTheme.TextMuted,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 8.dp, start = 32.dp, end = 32.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LivePlaceholder() {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF061018), Color(0xFF0A1520), Color(0xFF050A10))
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            GlowingOrb(Modifier.size(180.dp))
+            Text(
+                "Разговор выключен",
+                color = JarvisTheme.TextPrimary,
+                fontSize = 18.sp,
+                modifier = Modifier.padding(top = 24.dp)
+            )
+            Text(
+                "Нажмите «Начать разговор», чтобы говорить без слова активации.",
+                color = JarvisTheme.TextSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 8.dp, start = 40.dp, end = 40.dp)
+            )
+        }
+    }
+}
