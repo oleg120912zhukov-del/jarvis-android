@@ -51,6 +51,11 @@ private object Routes {
     const val SCENARIOS = "scenarios"
     const val VOICE = "voice"
     const val CHARACTER = "character"
+    const val PRESENCE = "presence"
+    const val LEARNED = "learned"
+    const val AI = "ai"
+    const val APPEARANCE = "appearance"
+    const val MEMORY_SECURITY = "memory_security"
 }
 
 @Composable
@@ -72,24 +77,24 @@ fun MainScaffold() {
                     PlaceholderTab("Главная", "Скоро: статус, сводка дня, быстрые действия")
                 }
                 composable(MainTab.Dialog.route) { DialogScreen() }
-                composable(MainTab.Memory.route) {
-                    PlaceholderTab("Память", "Скоро: факты, подтверждения, данные")
-                }
+                composable(MainTab.Memory.route) { MemoryTabScreen() }
                 composable(MainTab.Live.route) { LivePlaceholder() }
                 composable(MainTab.Skills.route) {
-                    SkillsScreen(onOpenScenarios = {
-                        navController.navigate(Routes.SCENARIOS)
-                    })
+                    SkillsScreen(onOpenScenarios = { navController.navigate(Routes.SCENARIOS) })
                 }
                 composable(MainTab.More.route) {
                     MoreScreen(
                         onOpenVoice = { navController.navigate(Routes.VOICE) },
                         onOpenCharacter = { navController.navigate(Routes.CHARACTER) },
-                        onOpenScenarios = { navController.navigate(Routes.SCENARIOS) }
+                        onOpenScenarios = { navController.navigate(Routes.SCENARIOS) },
+                        onOpenPresence = { navController.navigate(Routes.PRESENCE) },
+                        onOpenLearned = { navController.navigate(Routes.LEARNED) },
+                        onOpenAi = { navController.navigate(Routes.AI) },
+                        onOpenAppearance = { navController.navigate(Routes.APPEARANCE) },
+                        onOpenMemorySecurity = { navController.navigate(Routes.MEMORY_SECURITY) }
                     )
                 }
 
-                // Nested / detail screens
                 composable(Routes.SCENARIOS) {
                     ScenariosScreen(onBack = { navController.popBackStack() })
                 }
@@ -98,6 +103,21 @@ fun MainScaffold() {
                 }
                 composable(Routes.CHARACTER) {
                     CharacterScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.PRESENCE) {
+                    PresenceScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.LEARNED) {
+                    LearnedScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.AI) {
+                    AiModelsScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.APPEARANCE) {
+                    AppearanceScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.MEMORY_SECURITY) {
+                    MemorySecurityScreen(onBack = { navController.popBackStack() })
                 }
             }
         }
@@ -143,17 +163,11 @@ fun MainScaffold() {
                                     )
                                 }
                             } else {
-                                Icon(
-                                    tab.icon,
-                                    contentDescription = tab.label,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                Icon(tab.icon, contentDescription = tab.label, modifier = Modifier.size(22.dp))
                             }
                         },
                         label = {
-                            if (tab != MainTab.Live) {
-                                Text(tab.label, fontSize = 10.sp)
-                            }
+                            if (tab != MainTab.Live) Text(tab.label, fontSize = 10.sp)
                         },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = JarvisTheme.NavActive,
@@ -172,9 +186,7 @@ fun MainScaffold() {
 @Composable
 private fun PlaceholderTab(title: String, subtitle: String) {
     Box(
-        Modifier
-            .fillMaxSize()
-            .background(JarvisTheme.BgDeep),
+        Modifier.fillMaxSize().background(JarvisTheme.BgDeep),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
