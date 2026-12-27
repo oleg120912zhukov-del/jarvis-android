@@ -1,11 +1,15 @@
-name: Build Nova APK
+name: Build JARVIS APK
 
 on:
   workflow_dispatch:
   pull_request:
     branches: [ "main" ]
   push:
-    branches: [ "main", "jarvis-supertonic-original", "feature/plum-glass-voice-ui" ]
+    branches:
+      - "main"
+      - "jarvis-supertonic-original"
+      - "feature/plum-glass-voice-ui"
+      - "work-from-run-51306971142"
 
 permissions:
   contents: read
@@ -19,22 +23,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Restore and patch MainActivity
+      - name: Skip legacy MainActivity patches on UI branch
         run: |
+          echo "Branch: ${{ github.ref_name }}"
           MA=app/src/main/java/com/jarvis/assistant/MainActivity.kt
-          if [ ! -f "$MA" ] || [ "$(wc -c < "$MA")" -lt 1000 ] || grep -qx 'PLACEHOLDER' "$MA"; then
-            curl -fsSL "https://raw.githubusercontent.com/oleg120912zhukov-del/jarvis-android/e137d8434ae1a9baf66239ae8df61894092bad00/app/src/main/java/com/jarvis/assistant/MainActivity.kt" -o "$MA"
-            echo "restored MainActivity from e137"
+          if [ -f "$MA" ]; then
+            echo "MainActivity size: $(wc -c < "$MA") bytes"
+            head -n 5 "$MA"
           fi
-          python3 scripts/apply_voice_fix.py
-          python3 scripts/apply_ui_fix.py
-          python3 scripts/fetch_kumo.py
-          python3 scripts/apply_nova.py
-          python3 scripts/apply_nova_vms.py
-          python3 scripts/apply_nova_strip.py
-          python3 scripts/apply_tts_mic_fix.py
-          python3 scripts/apply_topbar_nova.py
-          python3 scripts/apply_unmute.py
+          # Do NOT run scripts/apply_*.py or restore old MainActivity on this UI branch.
+          # Stage 1–4 Compose UI is the source of truth here.
 
       - name: Restore persistent signing key
         env:
@@ -104,5 +102,13 @@ jobs:
         with:
           name: JARVIS-signed-release
           path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload signed debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-signed-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
