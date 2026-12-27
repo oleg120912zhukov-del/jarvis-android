@@ -3,7 +3,6 @@ package com.jarvis.assistant.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,7 +56,9 @@ fun MoreScreen(
     onOpenLearned: () -> Unit = {},
     onOpenAi: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
-    onOpenMemorySecurity: () -> Unit = {}
+    onOpenMemorySecurity: () -> Unit = {},
+    onOpenSystem: () -> Unit = {},
+    onOpenHelp: () -> Unit = {}
 ) {
     val items = listOf(
         MoreItem("status", "J.A.R.V.I.S.", "Ассистент включён", Icons.Default.SmartToy),
@@ -75,7 +76,7 @@ fun MoreScreen(
         MoreItem("help", "Помощь и диагностика", "Гид, консоль, разработка", Icons.Default.HelpOutline)
     )
 
-    Box(
+    androidx.compose.foundation.layout.Box(
         Modifier
             .fillMaxSize()
             .background(
@@ -104,7 +105,9 @@ fun MoreScreen(
                         "ai" -> onOpenAi()
                         "theme" -> onOpenAppearance()
                         "security" -> onOpenMemorySecurity()
-                        else -> { /* system / apps / help — later */ }
+                        "system" -> onOpenSystem()
+                        "help" -> onOpenHelp()
+                        else -> {}
                     }
                 }
                 Spacer(Modifier.height(8.dp))
