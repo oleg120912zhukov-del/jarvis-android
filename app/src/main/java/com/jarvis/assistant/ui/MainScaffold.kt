@@ -56,13 +56,16 @@ private object Routes {
     const val AI = "ai"
     const val APPEARANCE = "appearance"
     const val MEMORY_SECURITY = "memory_security"
+    const val GUIDE = "guide"
+    const val SYSTEM = "system"
+    const val HELP = "help"
 }
 
 @Composable
 fun MainScaffold() {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
-    val currentRoute = backStack?.destination?.route ?: MainTab.Dialog.route
+    val currentRoute = backStack?.destination?.route ?: MainTab.Home.route
 
     val showBottomBar = currentRoute in MainTab.entries.map { it.route }
 
@@ -70,11 +73,27 @@ fun MainScaffold() {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             NavHost(
                 navController = navController,
-                startDestination = MainTab.Dialog.route,
+                startDestination = MainTab.Home.route,
                 modifier = Modifier.fillMaxSize()
             ) {
                 composable(MainTab.Home.route) {
-                    PlaceholderTab("Главная", "Скоро: статус, сводка дня, быстрые действия")
+                    HomeScreen(
+                        onOpenDialog = {
+                            navController.navigate(MainTab.Dialog.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        onOpenLive = {
+                            navController.navigate(MainTab.Live.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        onOpenScenarios = { navController.navigate(Routes.SCENARIOS) }
+                    )
                 }
                 composable(MainTab.Dialog.route) { DialogScreen() }
                 composable(MainTab.Memory.route) { MemoryTabScreen() }
@@ -91,33 +110,32 @@ fun MainScaffold() {
                         onOpenLearned = { navController.navigate(Routes.LEARNED) },
                         onOpenAi = { navController.navigate(Routes.AI) },
                         onOpenAppearance = { navController.navigate(Routes.APPEARANCE) },
-                        onOpenMemorySecurity = { navController.navigate(Routes.MEMORY_SECURITY) }
+                        onOpenMemorySecurity = { navController.navigate(Routes.MEMORY_SECURITY) },
+                        onOpenSystem = { navController.navigate(Routes.SYSTEM) },
+                        onOpenHelp = { navController.navigate(Routes.HELP) }
                     )
                 }
 
-                composable(Routes.SCENARIOS) {
-                    ScenariosScreen(onBack = { navController.popBackStack() })
+                composable(Routes.SCENARIOS) { ScenariosScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.VOICE) { VoiceHearingScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.CHARACTER) { CharacterScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.PRESENCE) { PresenceScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.LEARNED) { LearnedScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.AI) { AiModelsScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.APPEARANCE) { AppearanceScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.MEMORY_SECURITY) { MemorySecurityScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.GUIDE) {
+                    GuideScreen(
+                        onBack = { navController.popBackStack() },
+                        onFinish = { navController.popBackStack() }
+                    )
                 }
-                composable(Routes.VOICE) {
-                    VoiceHearingScreen(onBack = { navController.popBackStack() })
-                }
-                composable(Routes.CHARACTER) {
-                    CharacterScreen(onBack = { navController.popBackStack() })
-                }
-                composable(Routes.PRESENCE) {
-                    PresenceScreen(onBack = { navController.popBackStack() })
-                }
-                composable(Routes.LEARNED) {
-                    LearnedScreen(onBack = { navController.popBackStack() })
-                }
-                composable(Routes.AI) {
-                    AiModelsScreen(onBack = { navController.popBackStack() })
-                }
-                composable(Routes.APPEARANCE) {
-                    AppearanceScreen(onBack = { navController.popBackStack() })
-                }
-                composable(Routes.MEMORY_SECURITY) {
-                    MemorySecurityScreen(onBack = { navController.popBackStack() })
+                composable(Routes.SYSTEM) { SystemScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.HELP) {
+                    HelpScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenGuide = { navController.navigate(Routes.GUIDE) }
+                    )
                 }
             }
         }
@@ -179,24 +197,6 @@ fun MainScaffold() {
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PlaceholderTab(title: String, subtitle: String) {
-    Box(
-        Modifier.fillMaxSize().background(JarvisTheme.BgDeep),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, color = JarvisTheme.TextPrimary, fontSize = 22.sp)
-            Text(
-                subtitle,
-                color = JarvisTheme.TextMuted,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(top = 8.dp, start = 32.dp, end = 32.dp)
-            )
         }
     }
 }
