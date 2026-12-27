@@ -3,7 +3,6 @@ package com.jarvis.assistant.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +52,12 @@ data class MoreItem(
 fun MoreScreen(
     onOpenVoice: () -> Unit = {},
     onOpenCharacter: () -> Unit = {},
-    onOpenScenarios: () -> Unit = {}
+    onOpenScenarios: () -> Unit = {},
+    onOpenPresence: () -> Unit = {},
+    onOpenLearned: () -> Unit = {},
+    onOpenAi: () -> Unit = {},
+    onOpenAppearance: () -> Unit = {},
+    onOpenMemorySecurity: () -> Unit = {}
 ) {
     val items = listOf(
         MoreItem("status", "J.A.R.V.I.S.", "Ассистент включён", Icons.Default.SmartToy),
@@ -95,7 +99,12 @@ fun MoreScreen(
                         "voice" -> onOpenVoice()
                         "character" -> onOpenCharacter()
                         "routines", "chains" -> onOpenScenarios()
-                        else -> { /* later stages */ }
+                        "presence" -> onOpenPresence()
+                        "learned" -> onOpenLearned()
+                        "ai" -> onOpenAi()
+                        "theme" -> onOpenAppearance()
+                        "security" -> onOpenMemorySecurity()
+                        else -> { /* system / apps / help — later */ }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
