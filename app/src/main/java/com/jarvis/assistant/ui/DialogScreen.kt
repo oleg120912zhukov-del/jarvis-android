@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,17 +20,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,24 +53,55 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
+data class ChatMessage(val text: String, val fromUser: Boolean)
+
 @Composable
 fun DialogScreen() {
     var input by remember { mutableStateOf("") }
+    val messages = remember { mutableStateListOf<ChatMessage>() }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    fun replyTo(userText: String): String {
+        val t = userText.lowercase().trim()
+        return when {
+            t.contains("погод") -> "Сейчас я работаю в локальном режиме. Подключите облачный ключ в «ИИ и модели», чтобы узнать погоду."
+            t.contains("время") || t.contains("который час") -> {
+                val cal = java.util.Calendar.getInstance()
+                "Сейчас %02d:%02d, сэр.".format(cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
+            }
+            t.contains("привет") || t.contains("здравств") -> "Здравствуйте. Чем могу помочь?"
+            t.contains("как дела") -> "Всё в порядке. Готов к командам."
+            t.contains("фонарик") -> "Команда фонарика будет подключена в следующем этапе."
+            t.contains("спасибо") -> "Всегда пожалуйста."
+            t.contains("стоп") || t.contains("отмен") -> "Отменено."
+            t.isBlank() -> "Скажите или напишите команду."
+            else -> "Принял: «$userText». Полноценный ИИ и команды телефона подключаются поверх этого интерфейса — ключи не затронуты."
+        }
+    }
+
+    fun send(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        messages.add(ChatMessage(trimmed, fromUser = true))
+        input = ""
+        messages.add(ChatMessage(replyTo(trimmed), fromUser = false))
+    }
 
     Box(
         Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF061018),
-                        Color(0xFF0A1520),
-                        Color(0xFF050A10)
-                    )
+                    listOf(Color(0xFF061018), Color(0xFF0A1520), Color(0xFF050A10))
                 )
             )
     ) {
-        // Soft smoke / nebula
         Canvas(Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
@@ -76,66 +112,96 @@ fun DialogScreen() {
                 radius = size.minDimension * 0.7f,
                 center = Offset(size.width * 0.3f, size.height * 0.35f)
             )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x183060A0), Color.Transparent),
-                    center = Offset(size.width * 0.75f, size.height * 0.55f),
-                    radius = size.minDimension * 0.55f
-                ),
-                radius = size.minDimension * 0.55f,
-                center = Offset(size.width * 0.75f, size.height * 0.55f)
-            )
         }
 
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(bottom = 8.dp)
         ) {
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(40.dp))
             Text(
-                text = "Диалог",
+                "Диалог",
                 color = JarvisTheme.TextPrimary,
                 fontSize = 22.sp,
-                modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth()
+                modifier = Modifier.padding(horizontal = 24.dp)
             )
             Text(
-                text = "СЕССИЯ · 0 РЕПЛИК · ОНЛАЙН",
+                "СЕССИЯ · ${messages.size} РЕПЛИК · ОНЛАЙН",
                 color = JarvisTheme.TextMuted,
                 fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).fillMaxWidth()
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
             )
 
-            Spacer(Modifier.weight(0.35f))
+            if (messages.isEmpty()) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        GlowingOrb(Modifier.size(180.dp))
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            "Напишите или скажите команду.\nНапример: «который час»",
+                            color = JarvisTheme.TextSecondary,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 40.dp)
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(messages) { msg ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (msg.fromUser) Arrangement.End else Arrangement.Start
+                        ) {
+                            Box(
+                                Modifier
+                                    .widthIn(max = 300.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (msg.fromUser) JarvisTheme.Cyan.copy(alpha = 0.2f)
+                                        else JarvisTheme.GlassFill
+                                    )
+                                    .border(
+                                        0.5.dp,
+                                        if (msg.fromUser) JarvisTheme.Cyan.copy(alpha = 0.4f)
+                                        else JarvisTheme.GlassBorder,
+                                        RoundedCornerShape(16.dp)
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(msg.text, color = JarvisTheme.TextPrimary, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+            }
 
-            // Glowing particle orb
-            GlowingOrb(modifier = Modifier.size(220.dp))
-
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = "Здесь будет ваш разговор с Джарвисом, голосом и текстом.",
-                color = JarvisTheme.TextSecondary,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 40.dp)
-            )
-
-            Spacer(Modifier.weight(0.45f))
-
-            // Quick suggestions
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("Что ещё на сегодня?", "Повтори", "Отмени").forEach { label ->
+                listOf("Который час", "Привет", "Погода").forEach { label ->
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(20.dp))
                             .background(JarvisTheme.GlassFill)
                             .border(0.5.dp, JarvisTheme.GlassBorder, RoundedCornerShape(20.dp))
+                            .clickable { send(label) }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(label, color = JarvisTheme.TextSecondary, fontSize = 13.sp)
@@ -143,9 +209,8 @@ fun DialogScreen() {
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // Input bar
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -164,6 +229,7 @@ fun DialogScreen() {
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     textStyle = TextStyle(color = JarvisTheme.TextPrimary, fontSize = 15.sp),
                     cursorBrush = SolidColor(JarvisTheme.Cyan),
+                    singleLine = true,
                     decorationBox = { inner ->
                         if (input.isEmpty()) {
                             Text("Написать: Джарвис…", color = JarvisTheme.TextMuted, fontSize = 15.sp)
@@ -171,7 +237,7 @@ fun DialogScreen() {
                         inner()
                     }
                 )
-                IconButton(onClick = { /* send later */ }) {
+                IconButton(onClick = { send(input) }) {
                     Icon(Icons.Default.Send, contentDescription = "Отправить", tint = JarvisTheme.Cyan)
                 }
             }
@@ -202,7 +268,6 @@ fun GlowingOrb(modifier: Modifier = Modifier) {
         label = "rot"
     )
 
-    // Precomputed particles
     val particles = remember {
         List(48) {
             Triple(
@@ -218,7 +283,6 @@ fun GlowingOrb(modifier: Modifier = Modifier) {
         val cy = size.height / 2f
         val baseR = size.minDimension / 2f * 0.38f * pulse
 
-        // Outer glow
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(Color(0x5540D0E8), Color(0x1840A0C0), Color.Transparent),
@@ -229,7 +293,6 @@ fun GlowingOrb(modifier: Modifier = Modifier) {
             center = Offset(cx, cy)
         )
 
-        // Particle ring
         particles.forEach { (angle0, dist, alpha) ->
             val a = Math.toRadians((angle0 + rotation * 0.4f).toDouble())
             val r = baseR * dist * 1.6f
@@ -242,7 +305,6 @@ fun GlowingOrb(modifier: Modifier = Modifier) {
             )
         }
 
-        // Core
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
@@ -258,7 +320,6 @@ fun GlowingOrb(modifier: Modifier = Modifier) {
             center = Offset(cx, cy)
         )
 
-        // Bright center
         drawCircle(
             color = Color(0xFFE0F8FF),
             radius = baseR * 0.22f,
