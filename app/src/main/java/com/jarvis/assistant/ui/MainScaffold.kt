@@ -47,11 +47,19 @@ enum class MainTab(val route: String, val label: String, val icon: ImageVector) 
     More("more", "Ещё", Icons.Default.MoreHoriz)
 }
 
+private object Routes {
+    const val SCENARIOS = "scenarios"
+    const val VOICE = "voice"
+    const val CHARACTER = "character"
+}
+
 @Composable
 fun MainScaffold() {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: MainTab.Dialog.route
+
+    val showBottomBar = currentRoute in MainTab.entries.map { it.route }
 
     Column(Modifier.fillMaxSize().background(JarvisTheme.BgDeep)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -60,76 +68,102 @@ fun MainScaffold() {
                 startDestination = MainTab.Dialog.route,
                 modifier = Modifier.fillMaxSize()
             ) {
-                composable(MainTab.Home.route) { PlaceholderTab("Главная", "Скоро: статус, сводка дня, быстрые действия") }
+                composable(MainTab.Home.route) {
+                    PlaceholderTab("Главная", "Скоро: статус, сводка дня, быстрые действия")
+                }
                 composable(MainTab.Dialog.route) { DialogScreen() }
-                composable(MainTab.Memory.route) { PlaceholderTab("Память", "Скоро: факты, подтверждения, данные") }
+                composable(MainTab.Memory.route) {
+                    PlaceholderTab("Память", "Скоро: факты, подтверждения, данные")
+                }
                 composable(MainTab.Live.route) { LivePlaceholder() }
-                composable(MainTab.Skills.route) { PlaceholderTab("Навыки", "Скоро: приложения, сценарии, автоматизация") }
-                composable(MainTab.More.route) { PlaceholderTab("Ещё", "Скоро: голос, характер, ИИ, оформление") }
+                composable(MainTab.Skills.route) {
+                    SkillsScreen(onOpenScenarios = {
+                        navController.navigate(Routes.SCENARIOS)
+                    })
+                }
+                composable(MainTab.More.route) {
+                    MoreScreen(
+                        onOpenVoice = { navController.navigate(Routes.VOICE) },
+                        onOpenCharacter = { navController.navigate(Routes.CHARACTER) },
+                        onOpenScenarios = { navController.navigate(Routes.SCENARIOS) }
+                    )
+                }
+
+                // Nested / detail screens
+                composable(Routes.SCENARIOS) {
+                    ScenariosScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.VOICE) {
+                    VoiceHearingScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.CHARACTER) {
+                    CharacterScreen(onBack = { navController.popBackStack() })
+                }
             }
         }
 
-        NavigationBar(
-            containerColor = JarvisTheme.NavBg,
-            contentColor = JarvisTheme.NavInactive,
-            tonalElevation = 0.dp,
-            modifier = Modifier.height(72.dp)
-        ) {
-            MainTab.entries.forEach { tab ->
-                val selected = currentRoute == tab.route
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = {
-                        navController.navigate(tab.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    icon = {
-                        if (tab == MainTab.Live) {
-                            // Central mic-style button
-                            Box(
-                                Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selected) Brush.radialGradient(
-                                            listOf(JarvisTheme.Cyan, JarvisTheme.CyanDim)
-                                        ) else Brush.radialGradient(
-                                            listOf(Color(0xFF2A3A4A), Color(0xFF1A2530))
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
+        if (showBottomBar) {
+            NavigationBar(
+                containerColor = JarvisTheme.NavBg,
+                contentColor = JarvisTheme.NavInactive,
+                tonalElevation = 0.dp,
+                modifier = Modifier.height(72.dp)
+            ) {
+                MainTab.entries.forEach { tab ->
+                    val selected = currentRoute == tab.route
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            navController.navigate(tab.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {
+                            if (tab == MainTab.Live) {
+                                Box(
+                                    Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) Brush.radialGradient(
+                                                listOf(JarvisTheme.Cyan, JarvisTheme.CyanDim)
+                                            ) else Brush.radialGradient(
+                                                listOf(Color(0xFF2A3A4A), Color(0xFF1A2530))
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.Mic,
+                                        contentDescription = tab.label,
+                                        tint = if (selected) Color.White else JarvisTheme.TextSecondary,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            } else {
                                 Icon(
-                                    Icons.Default.Mic,
+                                    tab.icon,
                                     contentDescription = tab.label,
-                                    tint = if (selected) Color.White else JarvisTheme.TextSecondary,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
-                        } else {
-                            Icon(
-                                tab.icon,
-                                contentDescription = tab.label,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    },
-                    label = {
-                        if (tab != MainTab.Live) {
-                            Text(tab.label, fontSize = 10.sp)
-                        }
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = JarvisTheme.NavActive,
-                        selectedTextColor = JarvisTheme.NavActive,
-                        unselectedIconColor = JarvisTheme.NavInactive,
-                        unselectedTextColor = JarvisTheme.NavInactive,
-                        indicatorColor = Color.Transparent
+                        },
+                        label = {
+                            if (tab != MainTab.Live) {
+                                Text(tab.label, fontSize = 10.sp)
+                            }
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = JarvisTheme.NavActive,
+                            selectedTextColor = JarvisTheme.NavActive,
+                            unselectedIconColor = JarvisTheme.NavInactive,
+                            unselectedTextColor = JarvisTheme.NavInactive,
+                            indicatorColor = Color.Transparent
+                        )
                     )
-                )
+                }
             }
         }
     }
