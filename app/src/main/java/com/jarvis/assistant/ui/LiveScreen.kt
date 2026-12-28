@@ -37,13 +37,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.jarvis.assistant.LiveSession
+import com.jarvis.assistant.actions.CommandEngine
 
 @Composable
 fun LiveScreen() {
     val context = LocalContext.current
+    val engine = remember { CommandEngine(context) }
+
     var active by remember { mutableStateOf(false) }
     var partial by remember { mutableStateOf("") }
     var lastFinal by remember { mutableStateOf("") }
+    var lastReply by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Разговор выключен") }
     var rms by remember { mutableFloatStateOf(0f) }
 
@@ -51,9 +55,12 @@ fun LiveScreen() {
         LiveSession(
             context = context,
             onPartial = { partial = it },
-            onFinal = {
-                lastFinal = it
+            onFinal = { text ->
+                lastFinal = text
                 partial = ""
+                val result = engine.process(text)
+                lastReply = result.reply
+                status = if (result.handled) "Выполнено" else "Слушаю…"
             },
             onRms = { rms = it },
             onStatus = { status = it }
@@ -121,7 +128,7 @@ fun LiveScreen() {
                 fontWeight = FontWeight.Medium
             )
 
-            if (partial.isNotBlank() || lastFinal.isNotBlank()) {
+            if (partial.isNotBlank() || lastFinal.isNotBlank() || lastReply.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Box(
                     Modifier
@@ -137,10 +144,18 @@ fun LiveScreen() {
                         }
                         if (lastFinal.isNotBlank()) {
                             Text(
-                                lastFinal,
+                                "Вы: $lastFinal",
                                 color = JarvisTheme.TextSecondary,
                                 fontSize = 14.sp,
                                 modifier = Modifier.padding(top = if (partial.isNotBlank()) 6.dp else 0.dp)
+                            )
+                        }
+                        if (lastReply.isNotBlank()) {
+                            Text(
+                                lastReply,
+                                color = JarvisTheme.Cyan,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(top = 6.dp)
                             )
                         }
                     }
@@ -149,7 +164,7 @@ fun LiveScreen() {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (active)
-                        "Говорите без слова «Джарвис». Перебивайте, когда нужно."
+                        "Говорите без слова «Джарвис». Например: «включи фонарик»."
                     else
                         "Нажмите «Начать разговор», чтобы говорить без слова активации.",
                     color = JarvisTheme.TextSecondary,
