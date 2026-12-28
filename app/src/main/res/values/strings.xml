@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">JARVIS</string>
+    <string name="accessibility_service_description">JARVIS использует службу специальных возможностей, чтобы выполнять команды «нажми назад», «сделай сам» и нажимать элементы в других приложениях по вашей голосовой команде. Данные никуда не отправляются.</string>
+</resources>
