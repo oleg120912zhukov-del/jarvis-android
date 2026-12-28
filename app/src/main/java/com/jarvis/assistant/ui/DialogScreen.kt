@@ -45,10 +45,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jarvis.assistant.actions.CommandEngine
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -57,6 +59,9 @@ data class ChatMessage(val text: String, val fromUser: Boolean)
 
 @Composable
 fun DialogScreen() {
+    val context = LocalContext.current
+    val engine = remember { CommandEngine(context) }
+
     var input by remember { mutableStateOf("") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val listState = rememberLazyListState()
@@ -67,30 +72,13 @@ fun DialogScreen() {
         }
     }
 
-    fun replyTo(userText: String): String {
-        val t = userText.lowercase().trim()
-        return when {
-            t.contains("погод") -> "Сейчас я работаю в локальном режиме. Подключите облачный ключ в «ИИ и модели», чтобы узнать погоду."
-            t.contains("время") || t.contains("который час") -> {
-                val cal = java.util.Calendar.getInstance()
-                "Сейчас %02d:%02d, сэр.".format(cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
-            }
-            t.contains("привет") || t.contains("здравств") -> "Здравствуйте. Чем могу помочь?"
-            t.contains("как дела") -> "Всё в порядке. Готов к командам."
-            t.contains("фонарик") -> "Команда фонарика будет подключена в следующем этапе."
-            t.contains("спасибо") -> "Всегда пожалуйста."
-            t.contains("стоп") || t.contains("отмен") -> "Отменено."
-            t.isBlank() -> "Скажите или напишите команду."
-            else -> "Принял: «$userText». Полноценный ИИ и команды телефона подключаются поверх этого интерфейса — ключи не затронуты."
-        }
-    }
-
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         messages.add(ChatMessage(trimmed, fromUser = true))
         input = ""
-        messages.add(ChatMessage(replyTo(trimmed), fromUser = false))
+        val result = engine.process(trimmed)
+        messages.add(ChatMessage(result.reply, fromUser = false))
     }
 
     Box(
@@ -144,7 +132,7 @@ fun DialogScreen() {
                         GlowingOrb(Modifier.size(180.dp))
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            "Напишите или скажите команду.\nНапример: «который час»",
+                            "Напишите или скажите команду.\nНапример: «включи фонарик»",
                             color = JarvisTheme.TextSecondary,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
@@ -195,13 +183,20 @@ fun DialogScreen() {
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("Который час", "Привет", "Погода").forEach { label ->
+                listOf("Фонарик", "Который час", "Громче").forEach { label ->
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(20.dp))
                             .background(JarvisTheme.GlassFill)
                             .border(0.5.dp, JarvisTheme.GlassBorder, RoundedCornerShape(20.dp))
-                            .clickable { send(label) }
+                            .clickable {
+                                val cmd = when (label) {
+                                    "Фонарик" -> "включи фонарик"
+                                    "Громче" -> "громче"
+                                    else -> label
+                                }
+                                send(cmd)
+                            }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(label, color = JarvisTheme.TextSecondary, fontSize = 13.sp)
