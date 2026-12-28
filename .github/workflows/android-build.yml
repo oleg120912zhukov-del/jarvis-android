@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
+      HAS_RELEASE_SIGNING: env.HAS_RELEASE_SIGNING == 'true'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -80,7 +81,7 @@ jobs:
           retention-days: 30
 
       - name: Restore persistent release signing key
-        if: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
+        if: env.HAS_RELEASE_SIGNING == 'true'
         env:
           JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
         run: |
@@ -89,7 +90,7 @@ jobs:
           test -s "$RUNNER_TEMP/jarvis-signing/jarvis-upload-key.jks"
 
       - name: Build signed release APK
-        if: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
+        if: env.HAS_RELEASE_SIGNING == 'true'
         env:
           JARVIS_KEYSTORE_PATH: ${{ runner.temp }}/jarvis-signing/jarvis-upload-key.jks
           JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
@@ -98,11 +99,11 @@ jobs:
         run: gradle --no-daemon --stacktrace assembleRelease
 
       - name: Verify release APK signature
-        if: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
+        if: env.HAS_RELEASE_SIGNING == 'true'
         run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
 
       - name: Upload signed release APK
-        if: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
+        if: env.HAS_RELEASE_SIGNING == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-signed-release
