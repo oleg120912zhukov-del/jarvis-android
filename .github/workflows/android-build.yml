@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
-      HAS_RELEASE_SIGNING: env.HAS_RELEASE_SIGNING == 'true'
+      HAS_RELEASE_SIGNING: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
