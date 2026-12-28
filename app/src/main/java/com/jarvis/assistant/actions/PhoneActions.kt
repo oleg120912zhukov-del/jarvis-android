@@ -142,7 +142,7 @@ class PhoneActions(private val context: Context) {
         }
     }
 
-    fun sendSmsToContact(name: String, body: String = ""): Boolean {
+    fun smsContact(name: String, body: String = ""): Boolean {
         val contact = findContact(name) ?: return false
         val phone = contact.phone ?: return false
         return sendSms(phone, body)
@@ -153,19 +153,21 @@ class PhoneActions(private val context: Context) {
     private val telegramPackages = listOf(
         "org.telegram.messenger",
         "org.telegram.messenger.web",
-        "org.telegram.plus"
+        "org.thunderdog.challegram"
     )
 
     fun openTelegram(): Boolean {
         for (pkg in telegramPackages) {
-            val launch = context.packageManager.getLaunchIntentForPackage(pkg)
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launch)
-                return true
-            }
+            try {
+                val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(launch)
+                    return true
+                }
+            } catch (_: Exception) {}
         }
-        // Fallback: open Telegram web / Play Store
+        // fallback: open t.me in browser
         return try {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/"))
@@ -183,23 +185,29 @@ class PhoneActions(private val context: Context) {
      */
     fun shareToTelegram(text: String): Boolean {
         return try {
+            // Prefer Telegram if installed
+            for (pkg in telegramPackages) {
+                try {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, text)
+                        setPackage(pkg)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                    return true
+                } catch (_: Exception) {
+                    // try next package
+                }
+            }
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
-                // Prefer Telegram if installed
-                for (pkg in telegramPackages) {
-                    try {
-                        setPackage(pkg)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(intent)
-                        return true
-                    } catch (_: Exception) {
-                        setPackage(null)
-                    }
-                }
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(Intent.createChooser(intent, "Отправить").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
+            context.startActivity(
+                Intent.createChooser(intent, "Отправить").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
             true
         } catch (e: Exception) {
             Log.w(tag, "shareToTelegram failed", e)
