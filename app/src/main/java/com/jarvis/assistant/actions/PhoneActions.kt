@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.database.Cursor
 import android.net.Uri
 import android.provider.ContactsContract
 import android.util.Log
@@ -26,8 +25,6 @@ class PhoneActions(private val context: Context) {
 
     private fun hasPermission(perm: String): Boolean =
         ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
-
-    // ─── Contacts ─────────────────────────────────────────────────────
 
     fun findContact(query: String): Contact? {
         if (!hasPermission(Manifest.permission.READ_CONTACTS)) return null
@@ -89,9 +86,6 @@ class PhoneActions(private val context: Context) {
         return result
     }
 
-    // ─── Calls ────────────────────────────────────────────────────────
-
-    /** Opens dialer with number (safe, no CALL_PHONE needed). */
     fun dial(number: String): Boolean {
         return try {
             val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(number)}"))
@@ -104,10 +98,9 @@ class PhoneActions(private val context: Context) {
         }
     }
 
-    /** Direct call — requires CALL_PHONE permission. */
     fun call(number: String): Boolean {
         if (!hasPermission(Manifest.permission.CALL_PHONE)) {
-            return dial(number) // fallback to dialer
+            return dial(number)
         }
         return try {
             val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:${Uri.encode(number)}"))
@@ -126,8 +119,6 @@ class PhoneActions(private val context: Context) {
         return call(phone)
     }
 
-    // ─── SMS ──────────────────────────────────────────────────────────
-
     fun sendSms(number: String, body: String = ""): Boolean {
         return try {
             val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(number)}")).apply {
@@ -142,32 +133,27 @@ class PhoneActions(private val context: Context) {
         }
     }
 
-    fun smsContact(name: String, body: String = ""): Boolean {
+    fun sendSmsToContact(name: String, body: String = ""): Boolean {
         val contact = findContact(name) ?: return false
         val phone = contact.phone ?: return false
         return sendSms(phone, body)
     }
 
-    // ─── Telegram ─────────────────────────────────────────────────────
-
     private val telegramPackages = listOf(
         "org.telegram.messenger",
         "org.telegram.messenger.web",
-        "org.thunderdog.challegram"
+        "org.telegram.plus"
     )
 
     fun openTelegram(): Boolean {
         for (pkg in telegramPackages) {
-            try {
-                val launch = context.packageManager.getLaunchIntentForPackage(pkg)
-                if (launch != null) {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(launch)
-                    return true
-                }
-            } catch (_: Exception) {}
+            val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+                return true
+            }
         }
-        // fallback: open t.me in browser
         return try {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/"))
@@ -179,13 +165,8 @@ class PhoneActions(private val context: Context) {
         }
     }
 
-    /**
-     * Best-effort: open Telegram share sheet with text.
-     * Full "write to contact X" requires Telegram deep links or Accessibility.
-     */
     fun shareToTelegram(text: String): Boolean {
         return try {
-            // Prefer Telegram if installed
             for (pkg in telegramPackages) {
                 try {
                     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -197,7 +178,6 @@ class PhoneActions(private val context: Context) {
                     context.startActivity(intent)
                     return true
                 } catch (_: Exception) {
-                    // try next package
                 }
             }
             val intent = Intent(Intent.ACTION_SEND).apply {
