@@ -10,6 +10,7 @@ on:
       - "jarvis-supertonic-original"
       - "feature/plum-glass-voice-ui"
       - "work-from-run-51306971142"
+      - "feature/phone-interactions-from-video"
 
 permissions:
   contents: read
@@ -22,26 +23,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Skip legacy MainActivity patches on UI branch
-        run: |
-          echo "Branch: ${{ github.ref_name }}"
-          MA=app/src/main/java/com/jarvis/assistant/MainActivity.kt
-          if [ -f "$MA" ]; then
-            echo "MainActivity size: $(wc -c < "$MA") bytes"
-            head -n 5 "$MA"
-          fi
-          # Do NOT run scripts/apply_*.py or restore old MainActivity on this UI branch.
-          # Stage 1–4 Compose UI is the source of truth here.
-
-      - name: Restore persistent signing key
-        env:
-          JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
-        run: |
-          test -n "$JARVIS_KEYSTORE_BASE64"
-          mkdir -p "$RUNNER_TEMP/jarvis-signing"
-          printf '%s' "$JARVIS_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/jarvis-signing/jarvis-upload-key.jks"
-          test -s "$RUNNER_TEMP/jarvis-signing/jarvis-upload-key.jks"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -84,31 +65,47 @@ jobs:
           test -s "$MODEL_DIR/unicode_indexer.bin"
           test -s "$MODEL_DIR/voice.bin"
 
-      - name: Build signed APKs
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Verify debug APK signature
+        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-debug-phone-interactions
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Restore persistent release signing key
+        if: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
+        env:
+          JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/jarvis-signing"
+          printf '%s' "$JARVIS_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/jarvis-signing/jarvis-upload-key.jks"
+          test -s "$RUNNER_TEMP/jarvis-signing/jarvis-upload-key.jks"
+
+      - name: Build signed release APK
+        if: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
         env:
           JARVIS_KEYSTORE_PATH: ${{ runner.temp }}/jarvis-signing/jarvis-upload-key.jks
           JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
           JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
           JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
-        run: gradle assembleDebug assembleRelease
+        run: gradle --no-daemon --stacktrace assembleRelease
 
-      - name: Verify APK signatures
-        run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify release APK signature
+        if: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
+        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
 
       - name: Upload signed release APK
+        if: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-signed-release
           path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload signed debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: JARVIS-signed-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
