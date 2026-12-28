@@ -1,9 +1,12 @@
 package com.jarvis.assistant.ui
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,12 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.jarvis.assistant.service.JarvisNotificationListener
 
 data class PermissionItem(
     val id: String,
@@ -63,11 +66,20 @@ fun OnboardingScreen(onFinished: () -> Unit) {
         )
     }
 
-    var micGranted by remember { mutableStateOf(false) }
+    var micGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
 
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> micGranted = granted }
+
+    val notifLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* POST_NOTIFICATIONS result */ }
 
     fun openSettings(action: String? = null, packageOnly: Boolean = false) {
         val intent = when {
@@ -82,19 +94,96 @@ fun OnboardingScreen(onFinished: () -> Unit) {
         runCatching { context.startActivity(intent) }
     }
 
+    fun requestBatteryOptimization() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager
+        if (pm.isIgnoringBatteryOptimizations(context.packageName)) return
+        try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        }
+    }
+
+    fun openAccessibilitySettings() {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            openSettings()
+        }
+    }
+
+    fun openNotificationListenerSettings() {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            openSettings()
+        }
+    }
+
+    fun tryXiaomiAutostart() {
+        // Common Xiaomi / MIUI autostart intents
+        val candidates = listOf(
+            Intent().setComponent(
+                ComponentName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                )
+            ),
+            Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT),
+            Intent().setComponent(
+                ComponentName(
+                    "com.miui.securitycenter",
+                    "com.miui.powercenter.PowerSettings"
+                )
+            )
+        )
+        var opened = false
+        for (intent in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                opened = true
+                break
+            } catch (_: Exception) {
+                // try next
+            }
+        }
+        if (!opened) openSettings()
+    }
+
     fun handleConfigure(id: String) {
         when (id) {
             "mic" -> micLauncher.launch(Manifest.permission.RECORD_AUDIO)
             "notif" -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Will be handled by system if needed
+                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS, packageOnly = true)
                 }
-                openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS, packageOnly = true)
             }
-            "overlay" -> openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageOnly = true)
-            "battery" -> openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-            "autostart", "background", "accessibility", "notif_access" ->
-                openSettings()
+            "overlay" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageOnly = true)
+                } else {
+                    openSettings()
+                }
+            }
+            "battery" -> requestBatteryOptimization()
+            "autostart" -> tryXiaomiAutostart()
+            "background" -> openSettings() // manufacturer-specific; fall back to app details
+            "accessibility" -> openAccessibilitySettings()
+            "notif_access" -> openNotificationListenerSettings()
         }
     }
 
