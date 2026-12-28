@@ -8,19 +8,9 @@ val signingStorePath = System.getenv("JARVIS_KEYSTORE_PATH")
 val signingStorePassword = System.getenv("JARVIS_KEYSTORE_PASSWORD")
 val signingKeyAlias = System.getenv("JARVIS_KEY_ALIAS")
 val signingKeyPassword = System.getenv("JARVIS_KEY_PASSWORD")
-
-val signingValues = listOf(
-    signingStorePath,
-    signingStorePassword,
-    signingKeyAlias,
-    signingKeyPassword
-)
-if (signingValues.any { it.isNullOrBlank() }) {
-    throw GradleException(
-        "JARVIS signing is required. Configure JARVIS_KEYSTORE_PATH, " +
-            "JARVIS_KEYSTORE_PASSWORD, JARVIS_KEY_ALIAS and JARVIS_KEY_PASSWORD."
-    )
-}
+val hasReleaseSigning = listOf(
+    signingStorePath, signingStorePassword, signingKeyAlias, signingKeyPassword
+).all { !it.isNullOrBlank() }
 
 android {
     namespace = "com.jarvis.assistant"
@@ -30,26 +20,29 @@ android {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.0-kumo"
+        versionCode = 11
+        versionName = "1.0.1-phone"
     }
 
-    signingConfigs {
-        create("jarvis") {
-            storeFile = file(signingStorePath!!)
-            storePassword = signingStorePassword
-            keyAlias = signingKeyAlias
-            keyPassword = signingKeyPassword
-            storeType = "JKS"
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("jarvis") {
+                storeFile = file(signingStorePath!!)
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+                storeType = "JKS"
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("jarvis")
+            // Use Android's standard debug keystore when CI signing secrets are absent.
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("jarvis")
         }
         release {
-            signingConfig = signingConfigs.getByName("jarvis")
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("jarvis")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
