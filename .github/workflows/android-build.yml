@@ -20,7 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
-      HAS_RELEASE_SIGNING: ${{ secrets.JARVIS_KEYSTORE_BASE64 != '' && secrets.JARVIS_KEYSTORE_PASSWORD != '' && secrets.JARVIS_KEY_ALIAS != '' && secrets.JARVIS_KEY_PASSWORD != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,6 +34,21 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Check release signing configuration
+        id: release-signing
+        env:
+          JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
+          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
+          JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
+          JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ -n "$JARVIS_KEYSTORE_BASE64" && -n "$JARVIS_KEYSTORE_PASSWORD" && -n "$JARVIS_KEY_ALIAS" && -n "$JARVIS_KEY_PASSWORD" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Android command-line tools
         run: |
@@ -81,7 +95,7 @@ jobs:
           retention-days: 30
 
       - name: Restore persistent release signing key
-        if: env.HAS_RELEASE_SIGNING == 'true'
+        if: steps.release-signing.outputs.available == 'true'
         env:
           JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
         run: |
@@ -90,7 +104,7 @@ jobs:
           test -s "$RUNNER_TEMP/jarvis-signing/jarvis-upload-key.jks"
 
       - name: Build signed release APK
-        if: env.HAS_RELEASE_SIGNING == 'true'
+        if: steps.release-signing.outputs.available == 'true'
         env:
           JARVIS_KEYSTORE_PATH: ${{ runner.temp }}/jarvis-signing/jarvis-upload-key.jks
           JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
@@ -99,11 +113,11 @@ jobs:
         run: gradle --no-daemon --stacktrace assembleRelease
 
       - name: Verify release APK signature
-        if: env.HAS_RELEASE_SIGNING == 'true'
+        if: steps.release-signing.outputs.available == 'true'
         run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
 
       - name: Upload signed release APK
-        if: env.HAS_RELEASE_SIGNING == 'true'
+        if: steps.release-signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-signed-release
